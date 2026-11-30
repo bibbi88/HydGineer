@@ -784,8 +784,13 @@ export const EXAMPLES: Array<{ title: string; file: () => ProjectFileV1 }> = [
  */
 function hstCircuit(name: string, motorType: string, motorData: Record<string, unknown>) {
   return circuit(name, (b) => {
-    const pump = b.add('hydPumpLoop', 300, 360, { displacement: 28, speed: 1500 });
-    const motor = b.add(motorType, 1020, 360, motorData);
+    // Leakage growing with pressure: what the charge pump replaces.
+    const pump = b.add('hydPumpLoop', 300, 360, {
+      displacement: 28,
+      speed: 1500,
+      leakage: 'pressure',
+    });
+    const motor = b.add(motorType, 1020, 360, { etaV: 100, ...motorData });
     const cross = b.add('hydCrossRelief', 860, 360, { setting: 250 });
     const gA = b.add('hydGauge', 520, 240, { range: 400 });
     const gB = b.add('hydGauge', 520, 390, { range: 400 });

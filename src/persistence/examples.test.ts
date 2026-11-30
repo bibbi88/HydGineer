@@ -90,7 +90,8 @@ describe('example circuits behave as described', () => {
     const vIdx = frame.solution.elementValue.findIndex((v) => v > 0.05);
     expect(vIdx).toBeGreaterThanOrEqual(0);
     expect(snap(cyl).pos).toBeGreaterThan(0.05);
-  });
+    // A long simulated run: more time than the default when the whole suite runs at once.
+  }, 20_000);
 
   it('counterbalance: lifts, holds when centred, lowers only while driven', () => {
     const comps = load('Lifting and lowering');

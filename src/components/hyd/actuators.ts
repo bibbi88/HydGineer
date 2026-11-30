@@ -22,6 +22,7 @@ import {
   nameSnapshot,
   adjustArrow,
   fmtBar,
+  fmtFlow,
   path,
   readNum,
   restoreName,
@@ -559,6 +560,8 @@ export function createHydMotor(
   /** Hydromechanical efficiency, %: friction and flow losses inside the motor - the shaft gets
    * T = Δp·V·ηhm / 20π. */
   let etaHm = 90;
+  /** Volumetric efficiency, %: it takes Q = V·n / ηv - the rest leaks past to the other side. */
+  let etaV = 95;
   let angle = 0;
   /** Variable motor: minimum-displacement stop and starting setting, % of the maximum. */
   let minPct = 30;
@@ -606,7 +609,15 @@ export function createHydMotor(
   return Object.assign(comp, {
     probes: () => probeList,
     hydElements: (): HydElement[] => [
-      { kind: 'motor', a: 'A', b: 'B', disp: disp(), torque, etaHm: etaHm / 100 },
+      {
+        kind: 'motor',
+        a: 'A',
+        b: 'B',
+        disp: disp(),
+        torque,
+        etaHm: etaHm / 100,
+        etaV: etaV / 100,
+      },
     ],
     step(dt: number, ctx: SimStepContext): void {
       const n = ctx.elementValue(0);
@@ -618,7 +629,9 @@ export function createHydMotor(
       const t = (dp * disp() * etaHm) / 100 / (20 * Math.PI);
       const rpm = Math.abs(n) < 1e-4 ? 0 : n * 60;
       const pOut = Math.abs(t * 2 * Math.PI * n) / 1000;
-      const pIn = Math.abs((dp * disp() * n * 0.06) / 600);
+      // The oil it takes: what turns it, V·n, and what leaks past (ηv).
+      const qIn = (disp() * n * 0.06) / (etaV / 100);
+      const pIn = Math.abs((dp * qIn) / 600);
       probeList = [
         { key: 'n', label: 'Speed n', unit: 'rpm', value: rpm },
         { key: 'torque', label: 'Shaft torque T', unit: 'Nm', value: t },
@@ -626,7 +639,10 @@ export function createHydMotor(
         { key: 'pHyd', label: 'Hydraulic power in', unit: 'kW', value: pIn },
         { key: 'pMech', label: 'Mechanical power out', unit: 'kW', value: pOut },
       ];
-      const lines = [`n ${rpm.toFixed(0)} rpm`, `T ${t.toFixed(1)} Nm (ηhm ${etaHm} %)`];
+      const lines = [
+        `n ${rpm.toFixed(0)} rpm · Q ${fmtFlow(Math.abs(qIn))}`,
+        `T ${t.toFixed(1)} Nm (ηhm ${etaHm} %, ηv ${etaV} %)`,
+      ];
       if (pIn > 0.005) lines.push(`P in ${pIn.toFixed(2)} → out ${pOut.toFixed(2)} kW`);
       if (variable) {
         lines.unshift(`V ${disp().toFixed(1)} cm³/rev (${Math.round(pct)} %)`);
@@ -639,6 +655,7 @@ export function createHydMotor(
       displacement,
       torque,
       etaHm,
+      etaV,
       ...(variable ? { minPct, setting } : {}),
     }),
     restore(data: Record<string, unknown>): void {
@@ -646,6 +663,8 @@ export function createHydMotor(
       displacement = readNum(data, 'displacement', displacement, 0.1, 10000);
       torque = readNum(data, 'torque', torque, 0, 1e6);
       etaHm = readNum(data, 'etaHm', etaHm, 50, 100);
+      // Saved before motors had one: none (100 %), as they ran then.
+      etaV = readNum(data, 'etaV', 100, 50, 100);
       if (variable) {
         minPct = readNum(data, 'minPct', minPct, 5, 100);
         setting = readNum(data, 'setting', setting, 5, 100);

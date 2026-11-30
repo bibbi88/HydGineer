@@ -26,8 +26,9 @@ continuation, see `src/sim/hydraulics.ts`):
 - **Throttles** can be given the way a datasheet states them: orifice diameter, a reference
   point (Q L/min at Δp bar), flow area (mm²), Kv (m³/h of water at 1 bar) or Cv (US gpm at
   1 psi); all become Q = K·√Δp, and the inspector shows what the setting amounts to.
-- **Pump**: Q = V·n minus pressure-dependent leakage (volumetric efficiency ηv at rated
-  pressure); the drive needs T = V·p / (20π·ηhm) and P = Q_geo·p / (600·ηhm) - the readout shows
+- **Pump**: Q = V·n·ηv - the volumetric efficiency applies at every pressure, as in a textbook
+  calculation (or, chosen per pump, leakage grows with pressure and ηv is reached at the rated
+  pressure, as in circuits saved before this choice); the drive needs T = V·p / (20π·ηhm) and P = Q_geo·p / (600·ηhm) - the readout shows
   hydraulic and shaft power, shaft torque and the total efficiency ηtot = ηv·ηhm.
   A pump can be sized by its flow instead: the displacement follows from the motor speed.
 - **Pressure source** (experimental): an ideal source giving up to a set flow, holding a set
@@ -37,7 +38,7 @@ continuation, see `src/sim/hydraulics.ts`):
 - **Cylinders**: force balance p_A·A_A − p_B·A_B = F_load ± friction, speed v = Q/A; end stops.
   The losses can be given as a friction force (N) or as a hydromechanical efficiency ηhm: the
   seals then take (1 − ηhm) of the driving chamber's force, so the rod gives F = p·A·ηhm.
-- **Motors**: n = Q/V, Δp = 20π·T / (V·ηhm) (bar, Nm, cm³/rev) with the hydromechanical
+- **Motors**: n = Q·ηv/V (volumetric efficiency ηv), Δp = 20π·T / (V·ηhm) (bar, Nm, cm³/rev) with the hydromechanical
   efficiency ηhm (default 90 %); hydraulic power in and shaft power out are shown.
 - **Flow dividers**: spool type - two metering orifices plus a compensating sleeve that
   settles where both orifices see the same Δp (split held whatever the loads, the lighter

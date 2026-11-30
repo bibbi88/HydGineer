@@ -422,6 +422,18 @@ function orificeFields(suffix: string): InspectorField[] {
   ];
 }
 
+/** How a pump's ηv applies (components/hyd/supply.ts): at every pressure, as in a textbook
+ * calculation, or reached at the rated pressure with the leakage growing with pressure. */
+const LEAKAGE_FIELD: SelectField = {
+  kind: 'select',
+  key: 'leakage',
+  label: 'ηv applies',
+  options: [
+    { value: 'constant', label: 'At every pressure: Q = V·n·ηv' },
+    { value: 'pressure', label: 'At the rated pressure (leakage grows with p)' },
+  ],
+};
+
 const INSPECTOR_FIELDS: Record<string, InspectorField[]> = {
   [HYD_PRESSURE_SOURCE_TYPE]: [
     { kind: 'number', key: 'qMax', label: 'Max flow (L/min)', min: 0, max: 10000, step: 1 },
@@ -442,7 +454,15 @@ const INSPECTOR_FIELDS: Record<string, InspectorField[]> = {
       kind: 'note',
       text: (snap) => pumpSizeNote(snap),
     },
-    { kind: 'number', key: 'etaV', label: 'Volumetric efficiency (%)', min: 50, max: 100, step: 1 },
+    {
+      kind: 'number',
+      key: 'etaV',
+      label: 'Volumetric efficiency ηv (%)',
+      min: 50,
+      max: 100,
+      step: 1,
+    },
+    LEAKAGE_FIELD,
     {
       kind: 'number',
       key: 'etaHm',
@@ -494,7 +514,15 @@ const INSPECTOR_FIELDS: Record<string, InspectorField[]> = {
       max: 1000,
       step: 5,
     },
-    { kind: 'number', key: 'etaV', label: 'Volumetric efficiency (%)', min: 50, max: 100, step: 1 },
+    {
+      kind: 'number',
+      key: 'etaV',
+      label: 'Volumetric efficiency ηv (%)',
+      min: 50,
+      max: 100,
+      step: 1,
+    },
+    LEAKAGE_FIELD,
     {
       kind: 'number',
       key: 'etaHm',
@@ -643,11 +671,12 @@ const INSPECTOR_FIELDS: Record<string, InspectorField[]> = {
     {
       kind: 'number',
       key: 'etaV',
-      label: 'Volumetric efficiency at rated pressure (%)',
+      label: 'Volumetric efficiency ηv (%)',
       min: 50,
       max: 100,
       step: 1,
     },
+    LEAKAGE_FIELD,
     {
       kind: 'number',
       key: 'etaHm',
@@ -947,6 +976,14 @@ const INSPECTOR_FIELDS: Record<string, InspectorField[]> = {
       max: 100,
       step: 1,
     },
+    {
+      kind: 'number',
+      key: 'etaV',
+      label: 'Volumetric efficiency ηv (%) - it takes Q = V·n / ηv',
+      min: 50,
+      max: 100,
+      step: 1,
+    },
   ],
   [HYD_MOTOR_VAR_TYPE]: [
     { kind: 'actuatorMode', label: 'Motor type', options: swapFamilyOf(HYD_MOTOR_VAR_TYPE) },
@@ -979,6 +1016,14 @@ const INSPECTOR_FIELDS: Record<string, InspectorField[]> = {
       kind: 'number',
       key: 'etaHm',
       label: 'Hydromechanical efficiency (%)',
+      min: 50,
+      max: 100,
+      step: 1,
+    },
+    {
+      kind: 'number',
+      key: 'etaV',
+      label: 'Volumetric efficiency ηv (%) - it takes Q = V·n / ηv',
       min: 50,
       max: 100,
       step: 1,

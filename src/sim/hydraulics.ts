@@ -208,7 +208,16 @@ export type HydElement =
   /** Rotary actuator: forward rotation (n > 0) passes D·n from `a` to `b`. `torque` (Nm)
    * opposes rotation in either direction. `etaHm` (0…1, default 1) is the hydromechanical
    * efficiency: the shaft gives T = Δp·D·ηhm / 20π, so a load needs Δp = 20π·T / (D·ηhm). */
-  | { kind: 'motor'; a: string; b: string; disp: number; torque: number; etaHm?: number }
+  | {
+      kind: 'motor';
+      a: string;
+      b: string;
+      disp: number;
+      torque: number;
+      etaHm?: number;
+      /** Volumetric efficiency (0…1, default 1): it takes Q = D·n / ηv - the rest leaks past. */
+      etaV?: number;
+    }
   /**
    * Pressure-compensating sleeve (spool) of a spool-type flow divider. Chambers `a` and `b` sit
    * downstream of the divider's two fixed metering orifices; the sleeve throttles chamber a → outlet
@@ -625,7 +634,7 @@ export function solveHydraulics(input: HydInput): HydSolution {
       }
       case 'motor': {
         const n = xx[varOfElement[i]!]!;
-        const q = e.disp * n * 0.06;
+        const q = (e.disp * n * 0.06) / Math.min(1, Math.max(0.05, e.etaV ?? 1));
         return { qa: q, qb: -q, value: n };
       }
       case 'shuttle': {

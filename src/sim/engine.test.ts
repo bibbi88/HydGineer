@@ -38,6 +38,8 @@ function add<T extends Component>(c: T): T {
 /** Pump 10 cm³ × 1450 rpm, relief at 100 bar, 4/3 closed-centre valve, cylinder 50/30. */
 function buildCircuit() {
   const pump = add(createHydPump(layer(), 0, 300));
+  // The leakage model these figures were worked out for: growing with pressure, ηv at 250 bar.
+  pump.restore({ ...pump.snapshot(), leakage: 'pressure' });
   const relief = add(createHydRelief(layer(), 100, 300));
   const tank = add(createHydTank(layer(), 300, 400));
   const valve = add(createHydValve43(layer(), 300, 200));
