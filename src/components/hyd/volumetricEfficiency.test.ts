@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { resetSettings, updateSettings } from '../../app/settings';
 import { appState } from '../../app/AppState';
 import { Modes } from '../../app/modes';
 import { stepSimulation, resetHydraulics } from '../../sim/engine';
@@ -38,7 +39,9 @@ function run(seconds: number): void {
 }
 
 describe('volumetric efficiency', () => {
+  afterEach(() => resetSettings());
   beforeEach(() => {
+    resetSettings();
     appState.components = [];
     appState.connections = [];
     resetHydraulics();
@@ -69,7 +72,7 @@ describe('volumetric efficiency', () => {
     expect(last(motor, 'pMech') / last(pump, 'pShaft')).toBeCloseTo(0.9 ** 4, 2);
   });
 
-  it('open circuit pump: Q = V·n·ηv at any pressure; "at the rated pressure" keeps the old model', () => {
+  it('open circuit pump: textbook Q = V·n·ηv at any pressure; detailed leaks with pressure', () => {
     const pump = createHydPump(layer(), 0, 0);
     pump.restore({ ...pump.snapshot(), displacement: 10, speed: 1000, etaV: 90 });
     const tank = createHydTank(layer(), 0, -200);
@@ -78,16 +81,34 @@ describe('volumetric efficiency', () => {
     run(0.5);
     expect(last(pump, 'q')).toBeCloseTo(9, 1);
 
-    pump.restore({ ...pump.snapshot(), leakage: 'pressure' });
+    updateSettings({ calcModel: 'detailed' });
+    resetHydraulics();
     run(0.5);
     // Leakage grows with pressure: at ~0 bar the pump gives its whole V·n.
     expect(last(pump, 'q')).toBeCloseTo(10, 1);
   });
 
-  it('files saved before: pumps keep the pressure model, motors no ηv', () => {
-    const pump = createHydPump(layer(), 0, 0);
-    pump.restore({ displacement: 10 });
-    expect(pump.snapshot()).toMatchObject({ leakage: 'pressure' });
+  it('detailed motor: ηv reached at its rated pressure and speed', () => {
+    updateSettings({ calcModel: 'detailed' });
+    const pump = createHydPumpLoop(layer(), 0, 0);
+    pump.restore({ ...pump.snapshot(), displacement: 71, speed: 2000, etaV: 100, etaHm: 100 });
+    const motor = createHydMotor(layer(), 600, 0);
+    motor.restore({ ...motor.snapshot(), displacement: 170, torque: 45, etaV: 90, etaHm: 100 });
+    for (const c of [pump, motor]) appState.addComponent(c);
+    wire(pump, 'B', motor, 'A');
+    wire(pump, 'A', motor, 'B');
+    const lever = pump.el.querySelector<HTMLInputElement>('input.swashLever')!;
+    lever.value = '100';
+    lever.dispatchEvent(new Event('input'));
+    run(2);
+    // ~17 bar is far below the rated 250 bar: the motor leaks little, so it turns faster than
+    // the textbook Q·ηv/V = 751.8 rpm, a little under Q/V = 835.3 rpm.
+    const n = last(motor, 'n');
+    expect(n).toBeGreaterThan(800);
+    expect(n).toBeLessThan(835.3);
+  });
+
+  it('files saved before: motors no ηv', () => {
     const motor = createHydMotor(layer(), 0, 0);
     motor.restore({ displacement: 20 });
     expect(motor.snapshot()).toMatchObject({ etaV: 100 });

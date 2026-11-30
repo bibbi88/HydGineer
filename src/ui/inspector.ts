@@ -82,7 +82,7 @@ import {
 } from '../components/hyd/orificeSpec';
 import { renderDocumentListSection } from './documentTabs';
 import { onDocumentsChange } from '../app/documents';
-import { onSettingsChange } from '../app/settings';
+import { onSettingsChange, textbookModel } from '../app/settings';
 
 type FieldLabel = string | ((comp: Component) => string);
 
@@ -422,17 +422,18 @@ function orificeFields(suffix: string): InspectorField[] {
   ];
 }
 
-/** How a pump's ηv applies (components/hyd/supply.ts): at every pressure, as in a textbook
- * calculation, or reached at the rated pressure with the leakage growing with pressure. */
-const LEAKAGE_FIELD: SelectField = {
-  kind: 'select',
-  key: 'leakage',
-  label: 'ηv applies',
-  options: [
-    { value: 'constant', label: 'At every pressure: Q = V·n·ηv' },
-    { value: 'pressure', label: 'At the rated pressure (leakage grows with p)' },
-  ],
+/** What a pump's or motor's ηv means in the calculation model chosen in Settings. */
+const ETA_V_NOTE: NoteField = {
+  kind: 'note',
+  text: () =>
+    textbookModel()
+      ? 'Textbook model (Settings): ηv applies at every pressure - a pump gives Q = V·n·ηv, a ' +
+        'motor turns at n = Q·ηv/V.'
+      : 'Detailed model (Settings): ηv is the figure at the rated pressure (and, for a motor, ' +
+        'the rated speed) - the leakage grows with pressure, so less below it, more above.',
 };
+
+const detailedOnly = (): boolean => !textbookModel();
 
 const INSPECTOR_FIELDS: Record<string, InspectorField[]> = {
   [HYD_PRESSURE_SOURCE_TYPE]: [
@@ -462,7 +463,7 @@ const INSPECTOR_FIELDS: Record<string, InspectorField[]> = {
       max: 100,
       step: 1,
     },
-    LEAKAGE_FIELD,
+    ETA_V_NOTE,
     {
       kind: 'number',
       key: 'etaHm',
@@ -522,7 +523,7 @@ const INSPECTOR_FIELDS: Record<string, InspectorField[]> = {
       max: 100,
       step: 1,
     },
-    LEAKAGE_FIELD,
+    ETA_V_NOTE,
     {
       kind: 'number',
       key: 'etaHm',
@@ -676,7 +677,7 @@ const INSPECTOR_FIELDS: Record<string, InspectorField[]> = {
       max: 100,
       step: 1,
     },
-    LEAKAGE_FIELD,
+    ETA_V_NOTE,
     {
       kind: 'number',
       key: 'etaHm',
@@ -979,10 +980,29 @@ const INSPECTOR_FIELDS: Record<string, InspectorField[]> = {
     {
       kind: 'number',
       key: 'etaV',
-      label: 'Volumetric efficiency ηv (%) - it takes Q = V·n / ηv',
+      label: 'Volumetric efficiency ηv (%)',
       min: 50,
       max: 100,
       step: 1,
+    },
+    ETA_V_NOTE,
+    {
+      kind: 'number',
+      key: 'ratedPressure',
+      label: 'Rated pressure (bar) - for ηv',
+      min: 1,
+      max: 1000,
+      step: 10,
+      showIf: detailedOnly,
+    },
+    {
+      kind: 'number',
+      key: 'ratedSpeed',
+      label: 'Rated speed (rpm) - for ηv',
+      min: 1,
+      max: 20000,
+      step: 50,
+      showIf: detailedOnly,
     },
   ],
   [HYD_MOTOR_VAR_TYPE]: [
@@ -1023,10 +1043,29 @@ const INSPECTOR_FIELDS: Record<string, InspectorField[]> = {
     {
       kind: 'number',
       key: 'etaV',
-      label: 'Volumetric efficiency ηv (%) - it takes Q = V·n / ηv',
+      label: 'Volumetric efficiency ηv (%)',
       min: 50,
       max: 100,
       step: 1,
+    },
+    ETA_V_NOTE,
+    {
+      kind: 'number',
+      key: 'ratedPressure',
+      label: 'Rated pressure (bar) - for ηv',
+      min: 1,
+      max: 1000,
+      step: 10,
+      showIf: detailedOnly,
+    },
+    {
+      kind: 'number',
+      key: 'ratedSpeed',
+      label: 'Rated speed (rpm) - for ηv',
+      min: 1,
+      max: 20000,
+      step: 50,
+      showIf: detailedOnly,
     },
   ],
   [PICTURE_TYPE]: [

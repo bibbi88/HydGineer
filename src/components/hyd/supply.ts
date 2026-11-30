@@ -5,6 +5,7 @@ import { createPort, createPortLabel, createSvgEl } from '../shared/svgHelpers';
 import { drawBallCheckSymbol } from '../shared/checkValveSymbol';
 import { clearFlow, paintFlow } from './flowPaint';
 import { getSignal } from '../../sim/signals';
+import { textbookModel } from '../../app/settings';
 import { appState } from '../../app/AppState';
 import { Modes } from '../../app/modes';
 import {
@@ -56,8 +57,9 @@ export const RELIEF_GAIN = 10;
 /**
  * Fixed-displacement pump driven by an electric motor, drawing from its own tank.
  *
- * Theoretical flow Q = V·n (displacement × speed); internal leakage grows linearly with outlet
- * pressure so the delivered flow at rated pressure is Q·ηv. A positive-displacement pump always
+ * Theoretical flow Q = V·n (displacement × speed). With the textbook calculation model (Settings)
+ * the pump delivers Q·ηv at any pressure; with the detailed one the internal leakage grows
+ * linearly with outlet pressure, so Q·ηv is reached at the rated pressure. A positive-displacement pump always
  * delivers its flow - with nowhere for it to go (no relief valve) the pressure rises until
  * something gives, which is shown as an overpressure warning.
  *
@@ -174,10 +176,6 @@ export function createHydPump(
   /** Hydromechanical efficiency, %: the shaft has to give T = V·p / (20π·ηhm). */
   let etaHm = 90;
   let ratedPressure = 250; // bar
-  /** How ηv applies: 'constant' - Q = V·n·ηv at every pressure (the textbook figure); or
-   * 'pressure' - leakage grows with pressure, ηv reached at the rated pressure (how circuits
-   * saved before this choice existed still work). */
-  let leakage: Leakage = 'constant';
   let signal = '';
   let running = true;
   /** 'fixed' displacement, or 'pc': variable displacement with a pressure compensator. */
@@ -220,7 +218,7 @@ export function createHydPump(
   /** Flow the pump actually displaces: what it delivers plus what leaks back inside it (with a
    * variable pump this is the swivel angle's share of full displacement). */
   function geometricFlow(q: number, p: number): number {
-    if (leakage === 'constant') return Math.max(0, q) / (etaV / 100);
+    if (textbookModel()) return Math.max(0, q) / (etaV / 100);
     const leak = (theoreticalFlow() * (1 - etaV / 100)) / Math.max(1, ratedPressure);
     return Math.max(0, q) + leak * Math.max(0, p);
   }
@@ -251,9 +249,8 @@ export function createHydPump(
     hydElements(): HydElement[] {
       if (!running) return [];
       const qTh = theoreticalFlow();
-      const q = leakage === 'constant' ? (qTh * etaV) / 100 : qTh;
-      const leak =
-        leakage === 'constant' ? 0 : (qTh * (1 - etaV / 100)) / Math.max(1, ratedPressure);
+      const q = textbookModel() ? (qTh * etaV) / 100 : qTh;
+      const leak = textbookModel() ? 0 : (qTh * (1 - etaV / 100)) / Math.max(1, ratedPressure);
       if (isLS) {
         return [
           { kind: 'pump', out: 'P', q, leak, comp: compSetting, band: LS_BAND, x: 'LS', margin },
@@ -311,7 +308,6 @@ export function createHydPump(
         speed,
         etaV,
         etaHm,
-        leakage,
         ratedPressure,
         signal,
         ...(isLS ? { margin } : { control }),
@@ -327,7 +323,6 @@ export function createHydPump(
       etaV = readNum(data, 'etaV', etaV, 50, 100);
       etaHm = readNum(data, 'etaHm', etaHm, 50, 100);
       ratedPressure = readNum(data, 'ratedPressure', ratedPressure, 1, 1000);
-      leakage = readLeakage(data);
       if (typeof data.signal === 'string') signal = data.signal;
       if (data.control === 'fixed' || data.control === 'pc') control = data.control;
       compSetting = readNum(data, 'compSetting', compSetting, 1, 1000);
@@ -435,15 +430,6 @@ export function createHydPressureSource(compLayer: HTMLElement, x: number, y: nu
       clearFlow(outLine);
     },
   });
-}
-
-/** How a pump's volumetric efficiency applies (see createHydPump). */
-export type Leakage = 'constant' | 'pressure';
-
-/** A saved pump's leakage model: as saved, or - from a file saved before the choice existed -
- * leakage growing with pressure, as it was then. */
-function readLeakage(data: Record<string, unknown>): Leakage {
-  return data.leakage === 'constant' ? 'constant' : 'pressure';
 }
 
 /** Reservoir connection - a return line ends here at 0 bar (gauge). */
@@ -1082,7 +1068,6 @@ export function createHydPumpLoop(compLayer: HTMLElement, x: number, y: number):
   let etaV = 95; // % at rated pressure
   let etaHm = 90; // % hydromechanical
   let ratedPressure = 300; // bar
-  let leakage: Leakage = 'constant';
   /** Swash plate, −1 … +1. */
   let swash = 0;
 
@@ -1100,7 +1085,7 @@ export function createHydPumpLoop(compLayer: HTMLElement, x: number, y: number):
   }
   /** Leakage per side, L/min per bar: (1 − ηv) of full flow lost at rated pressure. */
   function leakCoef(): number {
-    if (leakage === 'constant') return 0;
+    if (textbookModel()) return 0;
     return (maxFlow() * (1 - etaV / 100)) / Math.max(1, ratedPressure);
   }
 
@@ -1114,7 +1099,7 @@ export function createHydPumpLoop(compLayer: HTMLElement, x: number, y: number):
         kind: 'loopPump',
         a: 'B',
         b: 'A',
-        q: swash * maxFlow() * (leakage === 'constant' ? etaV / 100 : 1),
+        q: swash * maxFlow() * (textbookModel() ? etaV / 100 : 1),
       },
       { kind: 'tank', a: '_D' },
       // Leakage to the case drain from each side (linear in pressure).
@@ -1164,7 +1149,6 @@ export function createHydPumpLoop(compLayer: HTMLElement, x: number, y: number):
       displacement,
       speed,
       etaV,
-      leakage,
       etaHm,
       ratedPressure,
     }),
@@ -1175,7 +1159,6 @@ export function createHydPumpLoop(compLayer: HTMLElement, x: number, y: number):
       etaV = readNum(data, 'etaV', etaV, 50, 100);
       etaHm = readNum(data, 'etaHm', etaHm, 50, 100);
       ratedPressure = readNum(data, 'ratedPressure', ratedPressure, 1, 1000);
-      leakage = readLeakage(data);
     },
     reset(): void {
       swash = 0;

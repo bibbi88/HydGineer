@@ -88,8 +88,8 @@ const TIP_SECTIONS: TipSection[] = [
       'Directional valve paths, check valves and throttles are orifices: Δp grows with the ' +
         'square of the flow. A valve’s nominal flow is the flow per path at a 5 bar drop; a ' +
         'throttle is a sharp-edged orifice of the set diameter (Cd 0.62, oil 870 kg/m³).',
-      'The pump delivers displacement × speed, less leakage that grows with pressure (the ' +
-        'volumetric efficiency is reached at the rated pressure). With nowhere for the oil to ' +
+      'The pump delivers displacement × speed × ηv (Settings → Simulation → Detailed: less ' +
+        'leakage growing with pressure, ηv reached at the rated pressure). With nowhere for the oil to ' +
         'go and no relief valve, the pressure runs away - a warning shows.',
       'A relief valve stays shut below its cracking pressure, then opens just far enough to ' +
         'pass the surplus flow (10 L/min per bar of override). The flow it dumps is heat.',

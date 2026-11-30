@@ -26,9 +26,11 @@ continuation, see `src/sim/hydraulics.ts`):
 - **Throttles** can be given the way a datasheet states them: orifice diameter, a reference
   point (Q L/min at Δp bar), flow area (mm²), Kv (m³/h of water at 1 bar) or Cv (US gpm at
   1 psi); all become Q = K·√Δp, and the inspector shows what the setting amounts to.
-- **Pump**: Q = V·n·ηv - the volumetric efficiency applies at every pressure, as in a textbook
-  calculation (or, chosen per pump, leakage grows with pressure and ηv is reached at the rated
-  pressure, as in circuits saved before this choice); the drive needs T = V·p / (20π·ηhm) and P = Q_geo·p / (600·ηhm) - the readout shows
+- **Calculation model** (Settings → Simulation): _Textbook_ (default) - every pump's and motor's
+  own ηv and ηhm apply at every pressure, as in a hand calculation; _Detailed_ - the internal
+  leakage grows with pressure, each pump's ηv being the figure at its rated pressure (a motor's
+  at its rated pressure and speed). ηv and ηhm are set per pump and motor in both.
+- **Pump**: Q = V·n·ηv (textbook); the drive needs T = V·p / (20π·ηhm) and P = Q_geo·p / (600·ηhm) - the readout shows
   hydraulic and shaft power, shaft torque and the total efficiency ηtot = ηv·ηhm.
   A pump can be sized by its flow instead: the displacement follows from the motor speed.
 - **Pressure source** (experimental): an ideal source giving up to a set flow, holding a set

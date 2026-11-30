@@ -79,6 +79,42 @@ export function openSettingsDialog(): void {
 
   const settings = getSettings();
 
+  // How pumps' and motors' losses are calculated (app/settings.ts, calcModel). Each pump and
+  // motor keeps its own ηv and ηhm either way.
+  const simHeading = document.createElement('div');
+  simHeading.className = 'inspectorSectionHeading';
+  simHeading.textContent = 'Simulation';
+  dialog.appendChild(simHeading);
+  const modelRow = document.createElement('label');
+  modelRow.className = 'inspectorRow';
+  const modelLabel = document.createElement('span');
+  modelLabel.textContent = 'Calculation model';
+  const model = document.createElement('select');
+  const models: Array<{ value: Settings['calcModel']; label: string }> = [
+    { value: 'textbook', label: 'Textbook (constant ηv)' },
+    { value: 'detailed', label: 'Detailed (leakage grows with pressure)' },
+  ];
+  for (const m of models) model.append(new Option(m.label, m.value));
+  model.value = settings.calcModel;
+  const modelNote = document.createElement('p');
+  modelNote.className = 'inspectorHint';
+  const explain = (): void => {
+    modelNote.textContent =
+      model.value === 'detailed'
+        ? "Each pump's and motor's ηv is the figure at its rated pressure (motors: and rated " +
+          'speed); the leakage grows with pressure - little at low pressure, more above it. ' +
+          'ηhm stays constant.'
+        : "Each pump's and motor's ηv and ηhm apply at every pressure, as in a hand " +
+          'calculation: a pump gives Q = V·n·ηv, a motor turns at n = Q·ηv/V.';
+  };
+  explain();
+  model.addEventListener('change', () => {
+    updateSettings({ calcModel: model.value as Settings['calcModel'] });
+    explain();
+  });
+  modelRow.append(modelLabel, model);
+  dialog.append(modelRow, modelNote);
+
   const toolbarHeading = document.createElement('div');
   toolbarHeading.className = 'inspectorSectionHeading';
   toolbarHeading.textContent = 'Toolbar';

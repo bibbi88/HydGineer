@@ -1,4 +1,5 @@
 import type { Component, Probe, SimStepContext } from '../../core/types';
+import { textbookModel } from '../../app/settings';
 import { circleAreaCm2, type HydElement } from '../../sim/hydraulics';
 import { appState } from '../../app/AppState';
 import { Modes } from '../../app/modes';
@@ -560,8 +561,15 @@ export function createHydMotor(
   /** Hydromechanical efficiency, %: friction and flow losses inside the motor - the shaft gets
    * T = Δp·V·ηhm / 20π. */
   let etaHm = 90;
-  /** Volumetric efficiency, %: it takes Q = V·n / ηv - the rest leaks past to the other side. */
+  /** Volumetric efficiency, %: it takes Q = V·n / ηv - the rest leaks past to the other side.
+   * Textbook model: at every speed and pressure; detailed model (Settings): the figure at the
+   * rated pressure and speed, the leakage growing with pressure. */
   let etaV = 95;
+  let ratedPressure = 250; // bar
+  let ratedSpeed = 1500; // rpm
+  /** Detailed model: leakage A↔B, L/min per bar - V·n(1/ηv − 1) at the rated pressure and speed. */
+  const leakCoef = (): number =>
+    (((disp() * ratedSpeed) / 1000) * (100 / etaV - 1)) / Math.max(1, ratedPressure);
   let angle = 0;
   /** Variable motor: minimum-displacement stop and starting setting, % of the maximum. */
   let minPct = 30;
@@ -616,8 +624,15 @@ export function createHydMotor(
         disp: disp(),
         torque,
         etaHm: etaHm / 100,
-        etaV: etaV / 100,
+        etaV: textbookModel() ? etaV / 100 : 1,
       },
+      // Detailed model: the leakage past the motor, either way, growing with Δp.
+      ...(textbookModel()
+        ? []
+        : ([
+            { kind: 'relief', a: 'A', b: 'B', set: 0, gain: leakCoef() },
+            { kind: 'relief', a: 'B', b: 'A', set: 0, gain: leakCoef() },
+          ] as HydElement[])),
     ],
     step(dt: number, ctx: SimStepContext): void {
       const n = ctx.elementValue(0);
@@ -630,7 +645,9 @@ export function createHydMotor(
       const rpm = Math.abs(n) < 1e-4 ? 0 : n * 60;
       const pOut = Math.abs(t * 2 * Math.PI * n) / 1000;
       // The oil it takes: what turns it, V·n, and what leaks past (ηv).
-      const qIn = (disp() * n * 0.06) / (etaV / 100);
+      const qIn = textbookModel()
+        ? (disp() * n * 0.06) / (etaV / 100)
+        : disp() * n * 0.06 + Math.sign(dp || n) * leakCoef() * Math.abs(dp);
       const pIn = Math.abs((dp * qIn) / 600);
       probeList = [
         { key: 'n', label: 'Speed n', unit: 'rpm', value: rpm },
@@ -656,6 +673,8 @@ export function createHydMotor(
       torque,
       etaHm,
       etaV,
+      ratedPressure,
+      ratedSpeed,
       ...(variable ? { minPct, setting } : {}),
     }),
     restore(data: Record<string, unknown>): void {
@@ -665,6 +684,8 @@ export function createHydMotor(
       etaHm = readNum(data, 'etaHm', etaHm, 50, 100);
       // Saved before motors had one: none (100 %), as they ran then.
       etaV = readNum(data, 'etaV', 100, 50, 100);
+      ratedPressure = readNum(data, 'ratedPressure', ratedPressure, 1, 1000);
+      ratedSpeed = readNum(data, 'ratedSpeed', ratedSpeed, 1, 20000);
       if (variable) {
         minPct = readNum(data, 'minPct', minPct, 5, 100);
         setting = readNum(data, 'setting', setting, 5, 100);

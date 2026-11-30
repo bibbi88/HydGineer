@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { resetSettings, updateSettings } from '../app/settings';
 import { appState } from '../app/AppState';
 import { stepSimulation, resetHydraulics } from './engine';
 import { portKey } from './ports';
@@ -38,8 +39,6 @@ function add<T extends Component>(c: T): T {
 /** Pump 10 cm³ × 1450 rpm, relief at 100 bar, 4/3 closed-centre valve, cylinder 50/30. */
 function buildCircuit() {
   const pump = add(createHydPump(layer(), 0, 300));
-  // The leakage model these figures were worked out for: growing with pressure, ηv at 250 bar.
-  pump.restore({ ...pump.snapshot(), leakage: 'pressure' });
   const relief = add(createHydRelief(layer(), 100, 300));
   const tank = add(createHydTank(layer(), 300, 400));
   const valve = add(createHydValve43(layer(), 300, 200));
@@ -55,7 +54,11 @@ function buildCircuit() {
 }
 
 describe('hydraulic engine on real components', () => {
+  // The calculation model these figures were worked out for: leakage growing with pressure,
+  // ηv at the rated 250 bar.
+  afterEach(() => resetSettings());
   beforeEach(() => {
+    updateSettings({ calcModel: 'detailed' });
     appState.components = [];
     appState.connections = [];
     resetSignals();

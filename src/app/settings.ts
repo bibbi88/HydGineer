@@ -18,6 +18,10 @@ export interface Settings {
   checkUpdates: boolean;
   /** The toolbar's buttons: an icon with its name under it, or the icon alone. */
   toolbarStyle: 'text' | 'icons';
+  /** How pumps' and motors' losses are worked out: 'textbook' - ηv and ηhm constant, as in a hand
+   * calculation (Q = V·n·ηv); 'detailed' - leakage grows with pressure, ηv being the figure at
+   * the rated pressure (and, for a motor, the rated speed). */
+  calcModel: 'textbook' | 'detailed';
 }
 
 const STORAGE_KEY = 'hydgineer.settings';
@@ -29,6 +33,7 @@ const DEFAULTS: Settings = {
   showTips: false,
   checkUpdates: true,
   toolbarStyle: 'text',
+  calcModel: 'textbook',
 };
 
 let settings: Settings = load();
@@ -46,6 +51,7 @@ function load(): Settings {
       checkUpdates:
         typeof saved.checkUpdates === 'boolean' ? saved.checkUpdates : DEFAULTS.checkUpdates,
       toolbarStyle: saved.toolbarStyle === 'icons' ? 'icons' : DEFAULTS.toolbarStyle,
+      calcModel: saved.calcModel === 'detailed' ? 'detailed' : DEFAULTS.calcModel,
     };
   } catch {
     return { ...DEFAULTS };
@@ -73,4 +79,9 @@ export function onSettingsChange(cb: () => void): void {
 /** Back to the defaults - for tests. */
 export function resetSettings(): void {
   settings = { ...DEFAULTS };
+}
+
+/** Whether pumps and motors use the textbook model (constant ηv) - see Settings.calcModel. */
+export function textbookModel(): boolean {
+  return settings.calcModel !== 'detailed';
 }
