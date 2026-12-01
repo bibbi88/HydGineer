@@ -42,6 +42,8 @@ export interface PressureSpoolSpec {
   pilot: 'outlet' | 'inlet' | { port: string; x: number; y: number };
   /** The spring chamber's oil: drained to a port (its x, y), or sealed. */
   springPort?: { port: string; x: number; y: number };
+  /** The spring port's line crosses the others: drawn faint and dashed, behind the section. */
+  springBehind?: boolean;
   /** How far open, 0..1, after a step. */
   opening(ctx: SimStepContext): number;
 }
@@ -54,51 +56,61 @@ export function drawPressureSpool(spec: PressureSpoolSpec): CutawayPart {
   const g = createSvgEl('g', { class: 'cutaway' }) as SVGGElement;
   const metal = { stroke: EDGE, 'stroke-width': 1 };
   const x0 = cx - 36;
-  const x1 = cx + 36;
+  const x1 = cx + 40;
   const top = cy - 22;
   const bot = cy + 22;
-  // Normally open: inlet groove left of the outlet's; normally closed: the other way round.
-  const inX = normallyOpen ? cx - 8 : cx + 8;
-  const outX = normallyOpen ? cx + 8 : cx - 8;
+  const inBelow = spec.inlet.y > cy;
+  // The inlet's groove straight in line with its port; the outlet's beside it - to the right of
+  // a normally open valve's (the land closes the inlet moving right), to the left of a normally
+  // closed one's (the land uncovers the inlet moving right).
+  const inX = cx;
+  const outX = normallyOpen ? cx + 13 : cx - 14;
   const pipes: Array<{ port: string; t: ReturnType<typeof tube> }> = [];
   const pipeTo = (p: { port: string; x: number; y: number }, edgeY: number): void => {
-    if (p.y === edgeY) return;
-    pipes.push({ port: p.port, t: tube(g, p.x, p.y, p.x, edgeY) });
+    if (p.y !== edgeY) pipes.push({ port: p.port, t: tube(g, p.x, p.y, p.x, edgeY) });
   };
-  const inBelow = spec.inlet.y > cy;
   pipeTo(spec.inlet, inBelow ? bot : top);
   pipeTo(spec.outlet, inBelow ? top : bot);
   rect(g, x0, top, x1 - x0, bot - top, METAL, metal);
-  // Drillings: inlet and outlet to their grooves.
+  // The adjusting screw's cap on the right.
+  rect(g, x1, cy - 5, 5, 10, METAL_DARK, metal);
+
   const drills: Passage[] = [];
-  const toGroove = (p: { port: string; x: number }, gx: number, below: boolean): void => {
-    const edge = below ? bot : top;
-    const turn = below ? cy + 15 : cy - 15;
-    drills.push(
-      passage(g, p.port, [
-        [p.x, edge],
-        [p.x, turn],
-        [gx, turn],
-        [gx, below ? cy + BORE + 3 : cy - BORE - 3],
-      ]),
-    );
-  };
-  toGroove(spec.inlet, inX, inBelow);
-  toGroove(spec.outlet, outX, !inBelow);
-  // The pilot chamber's supply, and the spring chamber's drain.
-  const pilotX = x0 + 6;
+  const grooveEdge = (below: boolean): number => (below ? cy + BORE + 3 : cy - BORE - 3);
+  // Inlet: straight in. Outlet: in, across, and down (or up) into its groove.
+  const inEdge = inBelow ? bot : top;
+  drills.push(
+    passage(g, spec.inlet.port, [
+      [spec.inlet.x, inEdge],
+      [inX, grooveEdge(inBelow)],
+    ]),
+  );
+  const outBelow = !inBelow;
+  const outEdge = outBelow ? bot : top;
+  const outTurn = outBelow ? cy + 15 : cy - 15;
+  drills.push(
+    passage(g, spec.outlet.port, [
+      [spec.outlet.x, outEdge],
+      [spec.outlet.x, outTurn],
+      [outX, outTurn],
+      [outX, grooveEdge(outBelow)],
+    ]),
+  );
+  // The pilot: a drilling from the inlet's or outlet's passage along the body to the pilot
+  // chamber at the left end - or a line in from a pilot port.
+  const pilotX = x0 + 5;
+  let pilotPort: string;
   if (spec.pilot === 'outlet' || spec.pilot === 'inlet') {
     const src = spec.pilot === 'outlet' ? spec.outlet : spec.inlet;
-    const gx = spec.pilot === 'outlet' ? outX : inX;
-    const below = spec.pilot === 'outlet' ? !inBelow : inBelow;
-    const y = below ? cy + 19 : cy - 19;
+    const below = spec.pilot === 'outlet' ? outBelow : inBelow;
+    const y = below ? cy + 18 : cy - 18;
+    pilotPort = src.port;
     drills.push(
       passage(
         g,
         src.port,
         [
-          [gx, below ? cy + 15 : cy - 15],
-          [gx, y],
+          [src.x, y],
           [pilotX, y],
           [pilotX, below ? cy + BORE : cy - BORE],
         ],
@@ -107,14 +119,14 @@ export function drawPressureSpool(spec: PressureSpoolSpec): CutawayPart {
     );
   } else {
     const p = spec.pilot;
+    pilotPort = p.port;
     drills.push(
       passage(
         g,
         p.port,
         [
           [p.x, p.y],
-          [pilotX - 3, p.y],
-          [pilotX - 3, cy],
+          [Math.max(p.x, x0 + 2), p.y],
           [pilotX, cy],
         ],
         3,
@@ -129,35 +141,39 @@ export function drawPressureSpool(spec: PressureSpoolSpec): CutawayPart {
         p.port,
         [
           [p.x, p.y],
-          [x1 - 6, p.y],
-          [x1 - 6, cy + BORE],
+          [x1 - 5, p.y],
+          [x1 - 5, cy + BORE],
         ],
         3,
+        spec.springBehind,
       ),
     );
   }
-  // The bore, the grooves round it.
-  rect(g, x0 + 3, cy - BORE, x1 - x0 - 6, 2 * BORE, OIL_IDLE, metal);
-  const grooveIn = rect(g, inX - 4, cy - BORE - 4, 8, 2 * BORE + 8, OIL_IDLE, metal);
+  // The bore, the two grooves round it.
+  rect(g, x0 + 2, cy - BORE, x1 - x0 - 4, 2 * BORE, OIL_IDLE, metal);
+  const grooveIn = rect(g, inX - 5, cy - BORE - 4, 10, 2 * BORE + 8, OIL_IDLE, metal);
   const grooveOut = rect(g, outX - 4, cy - BORE - 4, 8, 2 * BORE + 8, OIL_IDLE, metal);
   // The oil in the bore: pilot chamber, the space round the neck, the spring chamber.
-  const pilotOil = rect(g, x0 + 3, cy - BORE + 0.5, 0, 2 * BORE - 1, OIL_IDLE);
+  const pilotOil = rect(g, x0 + 2, cy - BORE + 0.5, 0, 2 * BORE - 1, OIL_IDLE);
   const neckOil = rect(g, 0, cy - BORE + 0.5, 0, 2 * BORE - 1, OIL_IDLE);
   const springOil = rect(g, 0, cy - BORE + 0.5, 0, 2 * BORE - 1, OIL_IDLE);
   const spring = createSvgEl('polyline', {
     fill: 'none',
     stroke: EDGE,
-    'stroke-width': 1.2,
+    'stroke-width': 1.3,
   }) as SVGPolylineElement;
   g.appendChild(spring);
-  // The spool: pilot land, core, metering land (also the spring's seat when normally closed),
-  // and a normally open spool's end land against the spring.
-  const pilotLand = rect(g, 0, cy - BORE, 5, 2 * BORE, METAL_DARK, metal);
-  const core = rect(g, 0, cy - 2, 0, 4, CHROME, metal);
-  const land = rect(g, 0, cy - BORE, 10, 2 * BORE, METAL_DARK, metal);
-  const endLand = normallyOpen ? rect(g, 0, cy - BORE, 4, 2 * BORE, METAL_DARK, metal) : null;
-  // The adjusting screw's cap on the right.
-  rect(g, x1, cy - 5, 5, 10, METAL_DARK, metal);
+  // The spool, bright steel: a pilot land at its left end (normally closed), its core, the
+  // metering land, and (normally open) an end land the spring pushes on.
+  const steel = { fill: CHROME, ...metal };
+  const pilotLand = createSvgEl('rect', { y: cy - BORE, height: 2 * BORE, ...steel });
+  const core = createSvgEl('rect', { y: cy - 2, height: 4, ...steel });
+  const land = createSvgEl('rect', { y: cy - BORE, width: 10, height: 2 * BORE, ...steel });
+  const endLand = normallyOpen
+    ? createSvgEl('rect', { y: cy - BORE, width: 4, height: 2 * BORE, ...steel })
+    : null;
+  g.append(core, pilotLand, land);
+  if (endLand) g.appendChild(endLand);
 
   let shift = 0;
   return {
@@ -167,24 +183,24 @@ export function drawPressureSpool(spec: PressureSpoolSpec): CutawayPart {
       const target = normallyOpen ? (ctx ? (1 - open) * TRAVEL : 0) : open * TRAVEL;
       shift = ctx ? ease(shift, target, dt, 80) : target;
       const s = shift;
-      // Land positions (left edges): the metering land just clear of the inlet groove (normally
-      // open) or over it (normally closed) at rest.
-      const landL = (normallyOpen ? inX - 4 - 11 : inX - 5) + s;
+      // The metering land: clear of the inlet groove at rest (normally open, it closes moving
+      // right) or over it (normally closed, it opens moving right).
+      const landL = (normallyOpen ? inX - 15 : inX - 5) + s;
       // Normally open, the metering land's own left face is the pilot's; normally closed, a
       // pilot land of its own at the spool's left end.
-      const pilotL = normallyOpen ? landL : cx - 26 + s;
-      placeRect(pilotLand, pilotL, normallyOpen ? 0 : 5);
-      placeRect(land, landL, 10);
-      const coreR = normallyOpen ? cx + 14 + s : landL;
-      placeRect(core, pilotL, coreR - pilotL);
-      if (endLand) placeRect(endLand, coreR, 4);
+      const pilotL = normallyOpen ? landL : cx - 30 + s;
+      placeRect(pilotLand as SVGRectElement, pilotL, normallyOpen ? 0 : 5);
+      placeRect(land as SVGRectElement, landL, 10);
+      const coreR = normallyOpen ? cx + 19 + s : landL;
+      placeRect(core as SVGRectElement, pilotL, coreR - pilotL);
+      if (endLand) placeRect(endLand as SVGRectElement, coreR, 4);
       const springFrom = normallyOpen ? coreR + 4 : landL + 10;
-      setAttrIfChanged(spring, 'points', springZigzag(springFrom, x1 - 3, cy, BORE - 2));
-      placeRect(pilotOil, x0 + 3, pilotL - x0 - 3);
+      setAttrIfChanged(spring, 'points', springZigzag(springFrom, x1 - 2, cy, BORE - 2));
+      placeRect(pilotOil, x0 + 2, pilotL - x0 - 2);
       const neckL = normallyOpen ? landL + 10 : pilotL + 5;
       const neckR = normallyOpen ? coreR : landL;
       placeRect(neckOil, neckL, neckR - neckL);
-      placeRect(springOil, springFrom, x1 - 3 - springFrom);
+      placeRect(springOil, springFrom, x1 - 2 - springFrom);
       const inC = oilAt(ctx, spec.inlet.port);
       const outC = oilAt(ctx, spec.outlet.port);
       for (const p of pipes) p.t.set(oilAt(ctx, p.port));
@@ -192,17 +208,7 @@ export function drawPressureSpool(spec: PressureSpoolSpec): CutawayPart {
       fill(grooveIn, inC);
       fill(grooveOut, outC);
       fill(neckOil, open > 0.02 && ctx ? inC : outC);
-      fill(
-        pilotOil,
-        oilAt(
-          ctx,
-          typeof spec.pilot === 'string'
-            ? spec.pilot === 'outlet'
-              ? spec.outlet.port
-              : spec.inlet.port
-            : spec.pilot.port,
-        ),
-      );
+      fill(pilotOil, oilAt(ctx, pilotPort));
       fill(springOil, spec.springPort ? oilAt(ctx, spec.springPort.port) : OIL_IDLE);
     },
   };

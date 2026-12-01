@@ -2331,6 +2331,7 @@ export function createHydLsBypassCompensator(
       normallyOpen: false,
       pilot: 'inlet',
       springPort: { port: 'LS', x: 10, y: 60 },
+      springBehind: true,
       opening: (ctx) => {
         const q = ctx.elementValue(0);
         return q > FLOW_THRESHOLD ? Math.min(1, 0.3 + q / Math.max(1, qNom)) : 0;
