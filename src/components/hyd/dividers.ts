@@ -15,6 +15,10 @@ import {
   readNum,
   restoreName,
 } from './base';
+import { attachCutaway, symbolArtIn } from '../cutaway/attach';
+import { drawSpoolDividerCutaway } from '../cutaway/misc';
+import { drawGearUnit } from '../cutaway/gear';
+import { oilAt, passage } from '../cutaway/parts';
 import { clearFlow, paintFlow } from './flowPaint';
 
 export const HYD_SPOOL_DIVIDER_TYPE = 'hydSpoolDivider';
@@ -114,7 +118,7 @@ export function createHydSpoolDivider(compLayer: HTMLElement, x: number, y: numb
   refresh();
 
   const comp = hydComponentBase(shell, HYD_SPOOL_DIVIDER_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     hydElements(): HydElement[] {
       const shareA = ratioA / 100;
       return [
@@ -172,6 +176,19 @@ export function createHydSpoolDivider(compLayer: HTMLElement, x: number, y: numb
       clearFlow([...inlet, ...branchA, ...branchB]);
     },
   });
+  let sleeveNow = 0;
+  const stepModel = comp.step?.bind(comp);
+  comp.step = (dt: number, ctx: SimStepContext): void => {
+    stepModel?.(dt, ctx);
+    sleeveNow = ctx.elementValue(2);
+  };
+  attachCutaway(
+    comp,
+    g,
+    drawSpoolDividerCutaway(() => sleeveNow),
+    symbolArtIn(g),
+  );
+  return comp;
 }
 
 function drawGearSection(g: SVGElement, cx: number, cy: number, r: number): void {
@@ -251,7 +268,7 @@ export function createHydRotaryDivider(compLayer: HTMLElement, x: number, y: num
   let angle = 0;
 
   const comp = hydComponentBase(shell, HYD_ROTARY_DIVIDER_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     hydElements: (): HydElement[] => [
       {
         kind: 'rotaryDivider',
@@ -310,4 +327,38 @@ export function createHydRotaryDivider(compLayer: HTMLElement, x: number, y: num
       clearFlow([...inlet, ...branchA, ...branchB, ...outA, ...outB]);
     },
   });
+  // The cutaway view: two gear sections on one shaft, fed from P below.
+  const cut = createSvgEl('g', { class: 'cutaway' }) as SVGGElement;
+  const secA = drawGearUnit(30, 50, 10, 80);
+  const secB = drawGearUnit(90, 50, 10, 80);
+  const feed = passage(cut, 'P', [
+    [30, 80],
+    [90, 80],
+  ]);
+  const feedIn = passage(cut, 'P', [
+    [60, 90],
+    [60, 80],
+  ]);
+  cut.append(secA.el, secB.el);
+  attachCutaway(
+    comp,
+    g,
+    {
+      el: cut,
+      update(dt, ctx) {
+        if (ctx) {
+          const turn = ctx.elementValue(0) * 360 * dt * 0.1;
+          secA.turn(turn);
+          secB.turn(turn);
+        }
+        const p = oilAt(ctx, 'P');
+        feed.set(p);
+        feedIn.set(p);
+        secA.setOil(oilAt(ctx, 'A'), p);
+        secB.setOil(oilAt(ctx, 'B'), p);
+      },
+    },
+    symbolArtIn(g),
+  );
+  return comp;
 }

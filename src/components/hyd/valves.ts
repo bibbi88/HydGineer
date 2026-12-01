@@ -48,6 +48,8 @@ import {
   springH,
   type HydShell,
 } from './base';
+import { drawPressureSpool } from '../cutaway/pressureSpool';
+import { drawCrossReliefCutaway, drawPilotCheckCutaway, drawShuttleCutaway } from '../cutaway/misc';
 
 export const HYD_VALVE_43_TYPE = 'hydValve43';
 export const HYD_VALVE_42_TYPE = 'hydValve42';
@@ -921,7 +923,7 @@ export function createHydPilotCheck(compLayer: HTMLElement, x: number, y: number
   shell.setInfoSide('right');
   let ratio = 4;
   const comp = hydComponentBase(shell, HYD_PILOT_CHECK_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     hydElements: (): HydElement[] => [
       {
         kind: 'pilotCheck',
@@ -950,6 +952,8 @@ export function createHydPilotCheck(compLayer: HTMLElement, x: number, y: number
       clearFlow([...aLead, ...bLead, ...pilotLine]);
     },
   });
+  attachCutaway(comp, g, drawPilotCheckCutaway(), symbolArtIn(g));
+  return comp;
 }
 
 function drawThrottle(g: SVGElement, cx: number, cy: number): void {
@@ -1160,7 +1164,7 @@ export function createHydFlowControl(compLayer: HTMLElement, x: number, y: numbe
   }
   refresh();
   const comp = hydComponentBase(shell, HYD_FLOW_CONTROL_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     hydElements(): HydElement[] {
       const els: HydElement[] = [{ kind: 'flowControl', a: 'IN', b: 'OUT', q: qSet, dpMin: 3 }];
       if (bypass) {
@@ -1191,6 +1195,25 @@ export function createHydFlowControl(compLayer: HTMLElement, x: number, y: numbe
       clearFlow([...inHalf, ...outHalf, ...bypassOut, ...bypassIn]);
     },
   });
+  // The cutaway view: its compensating spool, kept just open enough for the set flow.
+  attachCutaway(
+    comp,
+    g,
+    drawPressureSpool({
+      cx: 40,
+      cy: 40,
+      inlet: { port: 'IN', x: 40, y: 70 },
+      outlet: { port: 'OUT', x: 40, y: 10 },
+      normallyOpen: true,
+      pilot: 'outlet',
+      opening: (ctx) => {
+        const q = ctx.elementValue(0);
+        return q > FLOW_THRESHOLD ? Math.min(1, 0.25 + q / Math.max(1, 4 * qSet)) : 1;
+      },
+    }),
+    () => symbolArtIn(g),
+  );
+  return comp;
 }
 
 /**
@@ -1249,7 +1272,7 @@ export function createHydReducing(compLayer: HTMLElement, x: number, y: number):
   }
   refresh();
   const comp = hydComponentBase(shell, HYD_REDUCING_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     hydElements: (): HydElement[] => [
       {
         kind: 'reducing',
@@ -1284,6 +1307,26 @@ export function createHydReducing(compLayer: HTMLElement, x: number, y: number):
       clearFlow([...pLead, ...aLead, ...throughArrow, ...pilotLine]);
     },
   });
+  // The cutaway view: the spool, pushed over the inlet by the outlet pressure.
+  attachCutaway(
+    comp,
+    g,
+    drawPressureSpool({
+      cx: 40,
+      cy: 50,
+      inlet: { port: 'P', x: 40, y: 90 },
+      outlet: { port: 'A', x: 40, y: 10 },
+      normallyOpen: true,
+      pilot: 'outlet',
+      opening: (ctx) => {
+        const q = ctx.elementValue(0);
+        if (q > FLOW_THRESHOLD) return Math.min(1, 0.2 + q / 40);
+        return ctx.pressureAt('A') < setting * 0.97 ? 1 : 0;
+      },
+    }),
+    symbolArtIn(g),
+  );
+  return comp;
 }
 
 /**
@@ -1368,7 +1411,7 @@ export function createHydSequence(compLayer: HTMLElement, x: number, y: number):
   refresh();
 
   const comp = hydComponentBase(shell, HYD_SEQUENCE_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     hydElements: (): HydElement[] => [
       {
         kind: 'sequence',
@@ -1416,6 +1459,26 @@ export function createHydSequence(compLayer: HTMLElement, x: number, y: number):
       clearFlow([...pLead, ...aLead, ...throughArrow, ...bypassA, ...bypassP, ...pilot, ...drain]);
     },
   });
+  // The cutaway view: the spool, pushed clear of the inlet once its pressure reaches the setting.
+  attachCutaway(
+    comp,
+    g,
+    drawPressureSpool({
+      cx: 40,
+      cy: 50,
+      inlet: { port: 'P', x: 40, y: 90 },
+      outlet: { port: 'A', x: 40, y: 10 },
+      normallyOpen: false,
+      pilot: 'inlet',
+      springPort: { port: 'L', x: 100, y: 60 },
+      opening: (ctx) => {
+        const q = ctx.elementValue(0);
+        return q > FLOW_THRESHOLD ? Math.min(1, 0.3 + q / Math.max(1, qNom)) : 0;
+      },
+    }),
+    () => symbolArtIn(g),
+  );
+  return comp;
 }
 
 /**
@@ -1499,7 +1562,7 @@ export function createHydCounterbalance(compLayer: HTMLElement, x: number, y: nu
   refresh();
 
   const comp = hydComponentBase(shell, HYD_COUNTERBALANCE_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     hydElements: (): HydElement[] => [
       {
         kind: 'counterbalance',
@@ -1558,6 +1621,25 @@ export function createHydCounterbalance(compLayer: HTMLElement, x: number, y: nu
       ]);
     },
   });
+  // The cutaway view: the spool, opened for the load's oil by the pilot (and free the other way).
+  attachCutaway(
+    comp,
+    g,
+    drawPressureSpool({
+      cx: 40,
+      cy: 50,
+      inlet: { port: 'L', x: 40, y: 10 },
+      outlet: { port: 'V', x: 40, y: 90 },
+      normallyOpen: false,
+      pilot: { port: 'X', x: 10, y: 50 },
+      opening: (ctx) => {
+        const q = Math.abs(ctx.elementValue(0));
+        return q > FLOW_THRESHOLD ? Math.min(1, 0.3 + q / Math.max(1, qNom)) : 0;
+      },
+    }),
+    symbolArtIn(g),
+  );
+  return comp;
 }
 
 /** Pressure drop (bar) across a load-sensing valve's metering notch at which its rated flow is
@@ -1723,6 +1805,7 @@ export function createHydValveLS(compLayer: HTMLElement, x: number, y: number): 
   let stroke = 0;
   let lastElements: HydElement[] = [];
 
+  const spool = spoolHolder();
   function draw(): void {
     slide.replaceChildren();
     cells = [
@@ -1740,6 +1823,22 @@ export function createHydValveLS(compLayer: HTMLElement, x: number, y: number): 
     drawSpring(slide, right, 1);
     lever.style.display = actuation === 'lever' ? '' : 'none';
     compLabel.textContent = compensated ? 'comp.' : '';
+    // The cutaway: the 4/3 spool, its LS line from the port to the work ports' side.
+    const sol = actuation === 'solenoid';
+    spool.build({
+      ...fourWaySpec(sol ? 'solenoid' : 'lever', sol ? 'solenoid' : 'none', true, true),
+      dx: 10,
+      extra: [
+        {
+          port: 'LS',
+          pts: [
+            [150, 100],
+            [150, 82],
+            [166, 82],
+          ],
+        },
+      ],
+    });
     applyState();
   }
   function applyState(): void {
@@ -1747,6 +1846,11 @@ export function createHydValveLS(compLayer: HTMLElement, x: number, y: number): 
     // away from the box that comes into play, as ISO 1219 draws it: the left actuator pushes
     // the spool right, bringing the left box (P→A) over the ports.
     slide.setAttribute('transform', `translate(${(-stroke * LS_CELL).toFixed(1)},0)`);
+    // Proportional: the spool strokes as far as asked (P→A to the right).
+    spool.set(-stroke * SPOOL_SHIFT, {
+      left: actuation === 'solenoid' && stroke < 0,
+      right: actuation === 'solenoid' && stroke > 0,
+    });
   }
   draw();
 
@@ -1762,7 +1866,7 @@ export function createHydValveLS(compLayer: HTMLElement, x: number, y: number): 
   });
 
   const comp = hydComponentBase(shell, HYD_VALVE_LS_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     recompute(): void {
       if (actuation !== 'solenoid') return;
       const l = keyLeft.trim() !== '' && getSignal(keyLeft);
@@ -1835,6 +1939,8 @@ export function createHydValveLS(compLayer: HTMLElement, x: number, y: number): 
       clearFlow([...allCellEls(cells), ...Object.values(leads).flat()]);
     },
   });
+  attachCutaway(comp, shell.g, spool.part, () => [...symbolArtIn(shell.g), compLabel]);
+  return comp;
 }
 
 /**
@@ -1888,7 +1994,7 @@ export function createHydShuttle(compLayer: HTMLElement, x: number, y: number): 
   };
   shell.setInfoSide('right');
   const comp = hydComponentBase(shell, HYD_SHUTTLE_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     hydElements: (): HydElement[] => [{ kind: 'shuttle', a: 'X1', b: 'X2', x: 'OUT', k: 1 }],
     step(_dt: number, ctx: SimStepContext): void {
       // The ball sits on the seat of the lower-pressure inlet.
@@ -1909,6 +2015,8 @@ export function createHydShuttle(compLayer: HTMLElement, x: number, y: number): 
       clearFlow([...in1, ...in2, ...out]);
     },
   });
+  attachCutaway(comp, g, drawShuttleCutaway(), symbolArtIn(g));
+  return comp;
 }
 
 /**
@@ -1985,7 +2093,7 @@ export function createHydPressureCompensator(
   refresh();
 
   const comp = hydComponentBase(shell, HYD_PRESSURE_COMP_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     hydElements: (): HydElement[] => [
       {
         kind: 'reducing',
@@ -2030,6 +2138,27 @@ export function createHydPressureCompensator(
       clearFlow([...inLead, ...outLead, ...throughArrow, ...pilotOut, ...pilotLS]);
     },
   });
+  // The cutaway view: the spool between the outlet's pressure and the LS pressure plus spring.
+  attachCutaway(
+    comp,
+    g,
+    drawPressureSpool({
+      cx: 40,
+      cy: 50,
+      inlet: { port: 'IN', x: 40, y: 90 },
+      outlet: { port: 'OUT', x: 40, y: 10 },
+      normallyOpen: true,
+      pilot: 'outlet',
+      springPort: { port: 'LS', x: 70, y: 80 },
+      opening: (ctx) => {
+        const q = ctx.elementValue(0);
+        if (q > FLOW_THRESHOLD) return Math.min(1, 0.15 + q / Math.max(1, qNom));
+        return ctx.pressureAt('OUT') - ctx.pressureAt('LS') < setting ? 1 : 0;
+      },
+    }),
+    symbolArtIn(g),
+  );
+  return comp;
 }
 
 /**
@@ -2111,7 +2240,7 @@ export function createHydLsBypassCompensator(
   refresh();
 
   const comp = hydComponentBase(shell, HYD_LS_BYPASS_COMP_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     hydElements: (): HydElement[] => [
       {
         kind: 'sequence',
@@ -2151,6 +2280,26 @@ export function createHydLsBypassCompensator(
       clearFlow([...pLead, ...tLead, ...throughArrow, ...pilotP, ...pilotLS]);
     },
   });
+  // The cutaway view: the spool, pushed open to tank by the pump pressure against LS + spring.
+  attachCutaway(
+    comp,
+    g,
+    drawPressureSpool({
+      cx: 80,
+      cy: 50,
+      inlet: { port: 'P', x: 80, y: 10 },
+      outlet: { port: 'T', x: 80, y: 90 },
+      normallyOpen: false,
+      pilot: 'inlet',
+      springPort: { port: 'LS', x: 10, y: 60 },
+      opening: (ctx) => {
+        const q = ctx.elementValue(0);
+        return q > FLOW_THRESHOLD ? Math.min(1, 0.3 + q / Math.max(1, qNom)) : 0;
+      },
+    }),
+    symbolArtIn(g),
+  );
+  return comp;
 }
 
 /** Flow per bar above the setting of each relief in a cross-port relief block. */
@@ -2224,7 +2373,7 @@ export function createHydCrossRelief(compLayer: HTMLElement, x: number, y: numbe
   refresh();
 
   const comp = hydComponentBase(shell, HYD_CROSS_RELIEF_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     hydElements: (): HydElement[] => [
       { kind: 'relief', a: 'A', b: 'B', set: setting, gain: CROSS_RELIEF_GAIN },
       { kind: 'relief', a: 'B', b: 'A', set: setting, gain: CROSS_RELIEF_GAIN },
@@ -2262,4 +2411,6 @@ export function createHydCrossRelief(compLayer: HTMLElement, x: number, y: numbe
       clearFlow([...leadA, ...leadB, ...leftPath, ...rightPath, ...leftArrow, ...rightArrow]);
     },
   });
+  attachCutaway(comp, g, drawCrossReliefCutaway(), symbolArtIn(g));
+  return comp;
 }

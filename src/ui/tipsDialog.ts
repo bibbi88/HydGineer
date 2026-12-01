@@ -20,10 +20,10 @@ const TIP_SECTIONS: TipSection[] = [
       'The grid button toggles the grid and snap-to-grid together, and stays lit while they ' +
         'are on. It is a personal preference, remembered across projects rather than saved ' +
         'into one.',
-      'Cutaway (toolbar) shows the parts in section - cylinders, spool valves, check, relief ' +
-        'and throttle valves, gear pumps and motors - pistons, spools, balls and gears moving ' +
-        'with the simulation, the oil coloured as the lines are: red by pressure, blue on its ' +
-        'way back to tank. The other components keep their symbols.',
+      'Cutaway (toolbar) shows every hydraulic component in section - pistons, spools, poppets, ' +
+        'balls, needles, gears and the gerotor moving with the simulation, the oil coloured as ' +
+        'the lines are: red by pressure, blue on its way back to tank. The electrical parts ' +
+        'keep their symbols.',
       'Rotate and flip apply to everything currently selected. Flip is offered for cylinders ' +
         'only - mirroring any other symbol would print its port labels backwards.',
     ],

@@ -78,9 +78,10 @@ Units: bar (gauge), L/min, N, Nm, mm, cm³/rev.
 
 ## Components
 
-**Cutaway view** (toolbar): the parts in section instead of their symbols - cylinders,
-4/3, 4/2 and 3/2 spool valves, check, relief, throttle and one-way flow control valves, gear
-pumps and motors - moving with the simulation, the oil coloured by its pressure.
+**Cutaway view** (toolbar): every hydraulic component in section instead of its symbol -
+cylinders, spool and pressure valves, checks, throttles, pumps, motors, dividers, the steering
+unit, accumulator, filter and instruments - moving with the simulation, the oil coloured by its
+pressure. The electrical parts keep their symbols.
 
 - Power supply: pump unit, fixed, pressure-compensated or load-sensing variable displacement;
   over-centre pump for closed loops (motor can be

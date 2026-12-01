@@ -18,6 +18,8 @@ import {
   readNum,
   restoreName,
 } from './base';
+import { attachCutaway, symbolArtIn } from '../cutaway/attach';
+import { drawSteeringCutaway } from '../cutaway/misc';
 
 export const HYD_STEERING_UNIT_TYPE = 'hydSteeringUnit';
 
@@ -243,7 +245,7 @@ export function createHydSteeringUnit(compLayer: HTMLElement, x: number, y: numb
   const revPerSec = (): number => (turn * maxRpm) / 60;
 
   const comp = hydComponentBase(shell, HYD_STEERING_UNIT_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     hydElements(): HydElement[] {
       const k = orificeKFromRating(qNom, PATH_RATING_DP);
       const open = Math.min(1, Math.abs(turn));
@@ -357,4 +359,14 @@ export function createHydSteeringUnit(compLayer: HTMLElement, x: number, y: numb
       ]);
     },
   });
+  attachCutaway(
+    comp,
+    g,
+    drawSteeringCutaway(
+      () => turn,
+      () => angle,
+    ),
+    symbolArtIn(g),
+  );
+  return comp;
 }

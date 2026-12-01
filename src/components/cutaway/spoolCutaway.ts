@@ -75,6 +75,10 @@ export interface SpoolSpec {
   /** A tandem centre: a drilling through the spool joins the middle space to the outer ones,
    * its radial holes lining up only in the centre position. */
   tandem?: boolean;
+  /** Drawn this far right (the load-sensing valve's ports sit 10 further right). */
+  dx?: number;
+  /** More passages, each holding a port's oil (the load-sensing valve's LS line). */
+  extra?: Array<{ port: string; pts: Array<[number, number]> }>;
 }
 
 export interface SpoolCutaway extends CutawayPart {
@@ -124,12 +128,15 @@ export function drawSpoolCutaway(spec: SpoolSpec): SpoolCutaway {
       ]),
     };
   });
+  if (spec.dx) g.setAttribute('transform', `translate(${spec.dx} 0)`);
 
   // The body and end caps, the bore through them (oil drawn into it below).
   rect(g, BODY_L, 30, BODY_R - BODY_L, 60, METAL, metal);
   rect(g, CAP_L, 38, BODY_L - CAP_L, 44, METAL_DARK, metal);
   rect(g, BODY_R, 38, CAP_R - BODY_R, 44, METAL_DARK, metal);
   rect(g, BORE_L, CY - BORE_R, BORE_R_X - BORE_L, 2 * BORE_R, OIL_IDLE, metal);
+
+  for (const e of spec.extra ?? []) pipes.push({ port: e.port, ...pipe(g, e.pts, 3) });
 
   // Drillings (drawn over the body, under the grooves), then the grooves.
   const drills = spec.grooves.map((gr) => ({

@@ -29,6 +29,15 @@ import {
   springH,
   tankGlyph,
 } from './base';
+import { FLOW_THRESHOLD } from '../../sim/pressureScale';
+import {
+  drawAccumulatorCutaway,
+  drawFilterCutaway,
+  drawFlowMeterCutaway,
+  drawGaugeCutaway,
+  drawPressureSwitchCutaway,
+  drawTankCutaway,
+} from '../cutaway/misc';
 
 export const HYD_PUMP_TYPE = 'hydPump';
 export const HYD_PUMP_LS_TYPE = 'hydPumpLS';
@@ -139,6 +148,9 @@ export function createHydPump(
     'font-size': 10,
   });
   g.appendChild(signalText);
+  // The motor, shaft and tank stay in the cutaway view; the rest of the symbol (the circle,
+  // a variable pump's controls) gives way to the gear pump.
+  const driveArt = [...g.children].slice(pumpArt.length);
   // Variable displacement with pressure compensator: the swash-plate arrow through the pump,
   // and the compensator's pilot line from the outlet against its spring.
   const pcG = createSvgEl('g');
@@ -359,7 +371,7 @@ export function createHydPump(
         );
       },
     },
-    pumpArt,
+    () => symbolArtIn(g).filter((el) => !driveArt.includes(el)),
   );
   return comp;
 }
@@ -414,7 +426,7 @@ export function createHydPressureSource(compLayer: HTMLElement, x: number, y: nu
 
   let probeList: Probe[] = [];
   const comp = hydComponentBase(shell, HYD_PRESSURE_SOURCE_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     probes: () => probeList,
     hydElements: (): HydElement[] => [
       // A perfect compensator: full flow up to just below pMax, none past it.
@@ -455,6 +467,21 @@ export function createHydPressureSource(compLayer: HTMLElement, x: number, y: nu
       clearFlow(outLine);
     },
   });
+  // The cutaway view: an ideal source drawn as a gear pump, turning while it delivers.
+  const gears = drawGearUnit(20, 42, 10, 54);
+  attachCutaway(
+    comp,
+    g,
+    {
+      el: gears.el,
+      update(dt, ctx) {
+        if (ctx && ctx.elementValue(0) > FLOW_THRESHOLD) gears.turn(150 * dt);
+        gears.setOil(ctx ? oilColor(ctx.pressureAt('P')) : oilColor(0), oilColor(0));
+      },
+    },
+    symbolArtIn(g),
+  );
+  return comp;
 }
 
 /** Reservoir connection - a return line ends here at 0 bar (gauge). */
@@ -470,7 +497,7 @@ export function createHydTank(compLayer: HTMLElement, x: number, y: number): Com
   tankGlyph(shell.g, 20, 10, 30, 14);
   const ports = { T: createPort(shell.g, 'T', 20, 10, 'V') };
   const comp = hydComponentBase(shell, HYD_TANK_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     hydElements: (): HydElement[] => [{ kind: 'tank', a: 'T' }],
     snapshot: () => nameSnapshot(shell),
     restore: (data: Record<string, unknown>) => restoreName(shell, data),
@@ -480,6 +507,8 @@ export function createHydTank(compLayer: HTMLElement, x: number, y: number): Com
     },
     reset: () => shell.setInfo([]),
   });
+  attachCutaway(comp, shell.g, drawTankCutaway(), symbolArtIn(shell.g));
+  return comp;
 }
 
 /**
@@ -615,7 +644,7 @@ export function createHydGauge(compLayer: HTMLElement, x: number, y: number): Co
     needle.setAttribute('transform', `rotate(${deg} 20 24)`);
   }
   setNeedle(0);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     probes: () => probeList,
     step(_dt: number, ctx: SimStepContext): void {
       const p = ctx.pressureAt('P');
@@ -633,6 +662,13 @@ export function createHydGauge(compLayer: HTMLElement, x: number, y: number): Co
       shell.setInfo([]);
     },
   });
+  attachCutaway(
+    comp,
+    g,
+    drawGaugeCutaway(() => range),
+    symbolArtIn(g),
+  );
+  return comp;
 }
 
 /**
@@ -672,7 +708,7 @@ export function createHydFlowMeter(compLayer: HTMLElement, x: number, y: number)
   let total = 0;
   let probeList: Probe[] = [];
   const comp = hydComponentBase(shell, HYD_FLOW_METER_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     hydElements: (): HydElement[] => [
       { kind: 'orifice', a: 'IN', b: 'OUT', k: orificeKFromRating(100, 0.25) },
     ],
@@ -698,6 +734,8 @@ export function createHydFlowMeter(compLayer: HTMLElement, x: number, y: number)
       clearFlow([...inLead, ...outLead]);
     },
   });
+  attachCutaway(comp, g, drawFlowMeterCutaway(), symbolArtIn(g));
+  return comp;
 }
 
 /**
@@ -760,7 +798,7 @@ export function createHydFilter(compLayer: HTMLElement, x: number, y: number): C
   refresh();
 
   const comp = hydComponentBase(shell, HYD_FILTER_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     hydElements(): HydElement[] {
       const els: HydElement[] = [
         {
@@ -804,6 +842,16 @@ export function createHydFilter(compLayer: HTMLElement, x: number, y: number): C
       clearFlow([...inLead, ...outLead, ...bypassIn, ...bypassOut]);
     },
   });
+  attachCutaway(
+    comp,
+    g,
+    drawFilterCutaway(
+      () => clogged / 100,
+      () => bypass,
+    ),
+    () => symbolArtIn(g),
+  );
+  return comp;
 }
 
 /**
@@ -854,7 +902,7 @@ export function createHydPressureSwitch(compLayer: HTMLElement, x: number, y: nu
   }
   refresh();
   const comp = hydComponentBase(shell, HYD_PRESSURE_SWITCH_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     step(_dt: number, ctx: SimStepContext): void {
       const p = ctx.pressureAt('P');
       const hyst = Math.max(0.5, setting * 0.05);
@@ -879,6 +927,13 @@ export function createHydPressureSwitch(compLayer: HTMLElement, x: number, y: nu
       shell.setInfo([]);
     },
   });
+  attachCutaway(
+    comp,
+    g,
+    drawPressureSwitchCutaway(() => on),
+    symbolArtIn(g),
+  );
+  return comp;
 }
 
 /**
@@ -966,7 +1021,7 @@ export function createHydAccumulator(compLayer: HTMLElement, x: number, y: numbe
   drawLevel();
 
   const comp = hydComponentBase(shell, HYD_ACCUMULATOR_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     hydElements: (): HydElement[] => [
       { kind: 'accumulator', a: 'P', volume, precharge, n, oilPrev: oil },
     ],
@@ -997,6 +1052,13 @@ export function createHydAccumulator(compLayer: HTMLElement, x: number, y: numbe
       clearFlow(lead);
     },
   });
+  attachCutaway(
+    comp,
+    g,
+    drawAccumulatorCutaway(() => oil / Math.max(0.01, volume)),
+    symbolArtIn(g),
+  );
+  return comp;
 }
 
 /**
@@ -1125,7 +1187,7 @@ export function createHydPumpLoop(compLayer: HTMLElement, x: number, y: number):
 
   let probeList: Probe[] = [];
   const comp = hydComponentBase(shell, HYD_PUMP_LOOP_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     probes: () => probeList,
     hydElements: (): HydElement[] => [
       // Lever right (+): deliver out of B, drawing from A; left: the other way round.
@@ -1201,4 +1263,22 @@ export function createHydPumpLoop(compLayer: HTMLElement, x: number, y: number):
       clearFlow([...leadA, ...leadB]);
     },
   });
+  // The cutaway view: the pump as a gear unit, turning either way with the swash plate.
+  const gears = drawGearUnit(cx, cy, 10, 110);
+  attachCutaway(
+    comp,
+    g,
+    {
+      el: gears.el,
+      update(dt, ctx) {
+        if (ctx) gears.turn(swash * (speed / 60) * 360 * dt * 0.1);
+        gears.setOil(
+          ctx ? oilColor(ctx.pressureAt('A')) : oilColor(0),
+          ctx ? oilColor(ctx.pressureAt('B')) : oilColor(0),
+        );
+      },
+    },
+    symbolArtIn(g),
+  );
+  return comp;
 }

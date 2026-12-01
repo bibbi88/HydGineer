@@ -586,10 +586,11 @@ export function createHydMotor(
   );
   line(g, cx, 10, cx, cy - r);
   line(g, cx, 90, cx, cy + r);
-  // The symbol's circle, triangles and leads: what the cutaway's gear motor replaces.
-  const motorArt = [...g.children];
   // Variable displacement: the ISO adjustment arrow through the motor.
   if (variable) adjustArrow(g, cx, cy, 22);
+  // The symbol's circle, triangles, leads (and adjustment arrow): what the cutaway's gear motor
+  // replaces.
+  const motorArt = [...g.children];
   line(g, cx + r, cy - 2, 62, cy - 2, { 'stroke-width': 1.5 });
   line(g, cx + r, cy + 2, 62, cy + 2, { 'stroke-width': 1.5 });
   g.appendChild(

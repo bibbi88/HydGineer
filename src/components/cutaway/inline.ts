@@ -8,10 +8,10 @@
  *
  * The oil on each side is coloured by that port's pressure (sim/pressureScale.ts).
  */
-import type { SimStepContext } from '../../core/types';
 import { createSvgEl, setAttrIfChanged } from '../shared/svgHelpers';
-import { FLOW_THRESHOLD, PRESSURE_THRESHOLD } from '../../sim/pressureScale';
+import { FLOW_THRESHOLD } from '../../sim/pressureScale';
 import type { CutawayPart } from './attach';
+import { oilAt } from './parts';
 import {
   CHROME,
   EDGE,
@@ -20,7 +20,6 @@ import {
   OIL_IDLE,
   ease,
   fill,
-  oilColor,
   rect,
   springZigzag,
   springZigzagY,
@@ -28,13 +27,6 @@ import {
 } from './style';
 
 const metal = { stroke: EDGE, 'stroke-width': 1 };
-
-/** The oil at a port after a step (pale at rest). */
-function oilAt(ctx: SimStepContext | null, port: string): string {
-  if (!ctx) return OIL_IDLE;
-  const p = ctx.pressureAt(port);
-  return oilColor(p, p <= PRESSURE_THRESHOLD && Math.abs(ctx.flowAt(port)) >= FLOW_THRESHOLD);
-}
 
 function polygon(parent: SVGElement, points: string, color: string): SVGPolygonElement {
   const el = createSvgEl('polygon', { points, fill: color, ...metal }) as SVGPolygonElement;
