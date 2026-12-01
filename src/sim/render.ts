@@ -3,6 +3,7 @@ import { portKey } from './ports';
 import { isElectricallyLive } from './electrical';
 import type { HydFrame } from './engine';
 import { layoutWireLabels } from '../wires/connection';
+import { pruneStreaks, showStreaks } from '../wires/tubeView';
 import { FLOW_THRESHOLD, PRESSURE_THRESHOLD, flowDuration, pressureColor } from './pressureScale';
 
 function fmtP(p: number): string {
@@ -97,6 +98,7 @@ export function applyToDom(frame: HydFrame | null): void {
   }
 
   refreshLabelWires();
+  pruneStreaks(new Set(appState.connections));
   for (const conn of appState.connections) {
     const fromKey = portKey(conn.from.id, conn.from.port);
     const toKey = portKey(conn.to.id, conn.to.port);
@@ -107,6 +109,7 @@ export function applyToDom(frame: HydFrame | null): void {
     if (!sol || p === undefined) {
       pathEl.classList.remove('hydP', 'hydReturn', 'hydFlow', 'hydFlowReverse');
       pathEl.style.removeProperty('--wp');
+      showStreaks(conn, false, false, '');
       conn.labelEl.textContent = '';
       setWireTitle(conn.hitEl, null);
       continue;
@@ -120,6 +123,7 @@ export function applyToDom(frame: HydFrame | null): void {
     pathEl.classList.toggle('hydFlow', flowing);
     pathEl.classList.toggle('hydFlowReverse', flowing && q < 0);
     if (flowing) pathEl.style.setProperty('--flowDur', flowDuration(q));
+    showStreaks(conn, flowing, q < 0, flowing ? flowDuration(q) : '');
     const text = flowing ? `${fmtP(p)} · ${fmtQ(q)}` : fmtP(p);
     conn.labelEl.textContent = labelWires.has(conn.id) ? text : '';
     setWireTitle(conn.hitEl, text);

@@ -22,7 +22,8 @@ const TIP_SECTIONS: TipSection[] = [
         'into one.',
       'Cutaway (toolbar) shows every hydraulic component in section - pistons, spools, poppets, ' +
         'balls, needles, gears and the gerotor moving with the simulation, the oil coloured as ' +
-        'the lines are: red by pressure, blue on its way back to tank. The electrical parts ' +
+        'the lines are: red by pressure, blue on its way back to tank. The lines become pipes, ' +
+        'light streaks in them moving the way the oil flows. The electrical parts ' +
         'keep their symbols.',
       'Rotate and flip apply to everything currently selected. Flip is offered for cylinders ' +
         'only - mirroring any other symbol would print its port labels backwards.',

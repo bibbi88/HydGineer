@@ -8,6 +8,7 @@ import { loadGridPreference, saveGridPreference } from '../app/gridPreference';
 import { setGridEnabled } from '../core/grid';
 import { getComponentView, setComponentView } from '../app/componentView';
 import { onSettingsChange } from '../app/settings';
+import { setTubeView } from '../wires/tubeView';
 
 /** One press of zoom in/out. 1.25 gives roughly the same feel per click as a wheel notch does
  * per detent, so the two ways of zooming don't behave noticeably differently. */
@@ -122,6 +123,8 @@ export function renderViewControls(
   );
   const refreshCutaway = (): void => {
     const on = getComponentView() === 'cutaway';
+    // The lines as pipes too (wires/tubeView.ts).
+    setTubeView(on);
     cutawayBtn.classList.toggle('iconBtn--active', on);
     cutawayBtn.setAttribute('aria-pressed', String(on));
   };

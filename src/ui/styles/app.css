@@ -1765,6 +1765,49 @@ body:not(.tipsOn) .tipText {
   animation-direction: reverse;
 }
 
+/* Cutaway view: the lines as pipes (wires/tubeView.ts) - pale oil at tank pressure, red by
+   pressure, blue returning to tank; solid, with the flow shown by the streaks inside. */
+#connLayer.tubes .wire:not(.wireElectrical) {
+  stroke: #e3edf8;
+  stroke-width: 6;
+  stroke-dasharray: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: url(#tubeWall);
+  animation: none;
+}
+
+#connLayer.tubes .wire.dashed:not(.wireElectrical) {
+  stroke-width: 3.5;
+}
+
+#connLayer.tubes .wire.hydReturn:not(.wireElectrical):not(.selected) {
+  stroke: #7fb0e0;
+}
+
+#connLayer.tubes .wire.hydP:not(.wireElectrical):not(.selected) {
+  stroke: var(--wp, var(--accent));
+}
+
+#connLayer.tubes .wire.selected:not(.wireElectrical) {
+  stroke: #9cc3ff;
+}
+
+/* The oil moving in a pipe: short light streaks marching the way it flows. */
+.tubeStreaks {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.75);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 3 9;
+  pointer-events: none;
+  animation: exhaustFlow var(--flowDur, 1s) linear infinite;
+}
+
+.tubeStreaks.tubeStreaksReverse {
+  animation-direction: reverse;
+}
+
 /* Live readout under a hydraulic symbol - only while the simulation runs. */
 .hydInfo {
   position: absolute;
@@ -1920,7 +1963,8 @@ circle.hydPathReturn {
 
 @media (prefers-reduced-motion: reduce) {
   .hydPathFlow,
-  .wire.hydFlow {
+  .wire.hydFlow,
+  .tubeStreaks {
     animation: none;
   }
 }
