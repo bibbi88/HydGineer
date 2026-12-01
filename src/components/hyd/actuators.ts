@@ -8,7 +8,7 @@ import { nextCylinderLetter, isCylinderLetterInUse } from '../shared/letters';
 import { drawSensorMarks, showSensorMarkStates } from '../shared/sensorMarks';
 import { drawCylinderCutaway } from '../cutaway/cylinderCutaway';
 import { attachCutaway, followView, symbolArtIn } from '../cutaway/attach';
-import { drawGearUnit } from '../cutaway/gear';
+import { readDesign, rotaryUnitHolder, type Design } from '../cutaway/rotaryUnit';
 import { oilColor } from '../cutaway/style';
 import {
   defaultSensors,
@@ -655,6 +655,8 @@ export function createHydMotor(
     lever.value = String(pct);
   }
   syncLever();
+  /** How it's built - drawn so in the cutaway view (cutaway/rotaryUnit.ts). */
+  let design: Design = 'auto';
   /** Displacement in use, cm³/rev. */
   function disp(): number {
     return variable ? (displacement * pct) / 100 : displacement;
@@ -717,6 +719,7 @@ export function createHydMotor(
     },
     snapshot: () => ({
       ...nameSnapshot(shell),
+      design,
       displacement,
       torque,
       etaHm,
@@ -734,6 +737,7 @@ export function createHydMotor(
       etaV = readNum(data, 'etaV', 100, 50, 100);
       ratedPressure = readNum(data, 'ratedPressure', ratedPressure, 1, 1000);
       ratedSpeed = readNum(data, 'ratedSpeed', ratedSpeed, 1, 20000);
+      design = readDesign(data.design) ?? design;
       if (variable) {
         minPct = readNum(data, 'minPct', minPct, 5, 100);
         setting = readNum(data, 'setting', setting, 5, 100);
@@ -749,16 +753,19 @@ export function createHydMotor(
       shell.setInfo([]);
     },
   });
-  // The cutaway view: a gear motor in place of the circle, turning with the shaft.
-  const gears = drawGearUnit(cx, cy, 10, 90);
+  // The cutaway view: the motor's rotating group (gear, swash plate or bent axis) turning with
+  // the shaft - a variable motor's plate or barrel at the angle its displacement is set to.
+  const unit = rotaryUnitHolder(cx, cy, 10, 90);
   attachCutaway(
     comp,
     g,
     {
-      el: gears.el,
+      el: unit.el,
       update(dt, ctx) {
-        if (ctx) gears.turn(ctx.elementValue(0) * 360 * dt * 0.1);
-        gears.setOil(
+        unit.setDesign(design === 'auto' ? (variable ? 'swash' : 'gear') : design);
+        unit.setStroke(displacement > 0 ? disp() / displacement : 1);
+        if (ctx) unit.turn(ctx.elementValue(0) * 360 * dt * 0.1);
+        unit.setOil(
           ctx ? chamberOil(ctx, 'B') : oilColor(0),
           ctx ? chamberOil(ctx, 'A') : oilColor(0),
         );

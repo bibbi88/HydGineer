@@ -11,6 +11,7 @@ import { Modes } from '../../app/modes';
 import { attachCutaway, symbolArtIn } from '../cutaway/attach';
 import { drawReliefCutaway } from '../cutaway/inline';
 import { drawGearUnit } from '../cutaway/gear';
+import { readDesign, rotaryUnitHolder, type Design } from '../cutaway/rotaryUnit';
 import { OIL_RETURN, oilColor } from '../cutaway/style';
 import {
   INK,
@@ -200,6 +201,8 @@ export function createHydPump(
   let control: 'fixed' | 'pc' = 'fixed';
   let compSetting = isLS ? 250 : 150; // bar - for the LS pump, its maximum pressure cut-off
   let margin = 20; // bar - LS pump: pressure kept above the highest load
+  /** How it's built - drawn so in the cutaway view (cutaway/rotaryUnit.ts). */
+  let design: Design = 'auto';
 
   /** Displacement, cm³/rev: as set, or what gives the set flow at the motor's speed. */
   function effectiveDisplacement(): number {
@@ -330,6 +333,7 @@ export function createHydPump(
         signal,
         ...(isLS ? { margin } : { control }),
         compSetting,
+        design,
       };
     },
     restore(data: Record<string, unknown>): void {
@@ -345,6 +349,7 @@ export function createHydPump(
       if (data.control === 'fixed' || data.control === 'pc') control = data.control;
       compSetting = readNum(data, 'compSetting', compSetting, 1, 1000);
       margin = readNum(data, 'margin', margin, 1, 100);
+      design = readDesign(data.design) ?? design;
       running = signal.trim() === '' || signal.trim().startsWith('!');
       refresh();
     },
@@ -355,17 +360,28 @@ export function createHydPump(
       clearFlow(lsLine);
     },
   });
-  // The cutaway view: a gear pump in place of the circle, turning while the motor runs.
-  const gears = drawGearUnit(cx, cy, 10, cy + r + 4);
+  // The cutaway view: the pump's rotating group in place of the circle (gear, swash plate or bent
+  // axis), turning while the motor runs - a variable pump's plate or barrel at the angle that
+  // gives the displacement it's swivelled to.
+  const unit = rotaryUnitHolder(cx, cy, 10, cy + r + 4);
+  const variablePump = (): boolean => isLS || control === 'pc';
   attachCutaway(
     comp,
     g,
     {
-      el: gears.el,
+      el: unit.el,
       update(dt, ctx) {
+        unit.setDesign(design === 'auto' ? (variablePump() ? 'swash' : 'gear') : design);
         const turning = ctx !== null && running;
-        if (turning) gears.turn((speed / 60) * 360 * dt * 0.1);
-        gears.setOil(
+        if (turning) unit.turn((speed / 60) * 360 * dt * 0.1);
+        let stroke = 1;
+        if (ctx && variablePump()) {
+          const qTheo = theoreticalFlow();
+          const q = running ? ctx.elementValue(0) : 0;
+          stroke = qTheo > 0 ? Math.min(1, geometricFlow(q, ctx.pressureAt('P')) / qTheo) : 0;
+        }
+        unit.setStroke(stroke);
+        unit.setOil(
           ctx ? oilColor(ctx.pressureAt('P')) : oilColor(0),
           turning ? OIL_RETURN : oilColor(0),
         );
@@ -1166,6 +1182,8 @@ export function createHydPumpLoop(compLayer: HTMLElement, x: number, y: number):
   let ratedPressure = 300; // bar
   /** Swash plate, −1 … +1. */
   let swash = 0;
+  /** How it's built - drawn so in the cutaway view (cutaway/rotaryUnit.ts). */
+  let design: Design = 'auto';
 
   lever.addEventListener('input', () => {
     if (appState.mode === Modes.STOP) return;
@@ -1247,6 +1265,7 @@ export function createHydPumpLoop(compLayer: HTMLElement, x: number, y: number):
       etaV,
       etaHm,
       ratedPressure,
+      design,
     }),
     restore(data: Record<string, unknown>): void {
       restoreName(shell, data);
@@ -1255,6 +1274,7 @@ export function createHydPumpLoop(compLayer: HTMLElement, x: number, y: number):
       etaV = readNum(data, 'etaV', etaV, 50, 100);
       etaHm = readNum(data, 'etaHm', etaHm, 50, 100);
       ratedPressure = readNum(data, 'ratedPressure', ratedPressure, 1, 1000);
+      design = readDesign(data.design) ?? design;
     },
     reset(): void {
       swash = 0;
@@ -1263,16 +1283,19 @@ export function createHydPumpLoop(compLayer: HTMLElement, x: number, y: number):
       clearFlow([...leadA, ...leadB]);
     },
   });
-  // The cutaway view: the pump as a gear unit, turning either way with the swash plate.
-  const gears = drawGearUnit(cx, cy, 10, 110);
+  // The cutaway view: the rotating group, its swash plate (or barrel) tilted either way with the
+  // lever - over centre, the flow reverses.
+  const unit = rotaryUnitHolder(cx, cy, 10, 110);
   attachCutaway(
     comp,
     g,
     {
-      el: gears.el,
+      el: unit.el,
       update(dt, ctx) {
-        if (ctx) gears.turn(swash * (speed / 60) * 360 * dt * 0.1);
-        gears.setOil(
+        unit.setDesign(design === 'auto' ? 'swash' : design);
+        if (ctx) unit.turn((speed / 60) * 360 * dt * 0.1);
+        unit.setStroke(ctx ? swash : 0);
+        unit.setOil(
           ctx ? oilColor(ctx.pressureAt('A')) : oilColor(0),
           ctx ? oilColor(ctx.pressureAt('B')) : oilColor(0),
         );

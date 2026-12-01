@@ -81,7 +81,9 @@ Units: bar (gauge), L/min, N, Nm, mm, cm³/rev.
 **Cutaway view** (toolbar): every hydraulic component in section instead of its symbol -
 cylinders, spool and pressure valves, checks, throttles, pumps, motors, dividers, the steering
 unit, accumulator, filter and instruments - moving with the simulation, the oil coloured by its
-pressure. The electrical parts keep their symbols.
+pressure. Pumps and motors are drawn as they're built (Design, in the inspector): gears, or
+axial pistons with a swash plate or a bent axis, a variable unit's plate or barrel tilting with
+its displacement. The electrical parts keep their symbols.
 
 - Power supply: pump unit, fixed, pressure-compensated or load-sensing variable displacement;
   over-centre pump for closed loops (motor can be

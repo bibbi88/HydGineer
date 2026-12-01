@@ -1,3 +1,4 @@
+import { DESIGN_OPTIONS } from '../components/cutaway/rotaryUnit';
 import type { Component } from '../core/types';
 import type { ProjectBarRefs } from './projectBar';
 import { openTipsDialog } from './tipsDialog';
@@ -1129,6 +1130,27 @@ const INSPECTOR_FIELDS: Record<string, InspectorField[]> = {
     { kind: 'text', key: 'key', label: 'Name - same as the valve solenoid it drives (e.g. Y1)' },
   ],
 };
+
+// How each pump and motor is built - only the cutaway view draws it differently
+// (cutaway/rotaryUnit.ts); the calculation is the same.
+for (const type of [
+  HYD_PUMP_TYPE,
+  HYD_PUMP_LS_TYPE,
+  HYD_PUMP_LOOP_TYPE,
+  HYD_MOTOR_TYPE,
+  HYD_MOTOR_VAR_TYPE,
+]) {
+  INSPECTOR_FIELDS[type]!.push(
+    { kind: 'select', key: 'design', label: 'Design (cutaway view)', options: DESIGN_OPTIONS },
+    {
+      kind: 'note',
+      text: () =>
+        'How it is built, as the cutaway view shows it: gears, or axial pistons stroked by a ' +
+        "swash plate or a bent axis - a variable unit's plate or barrel tilting with its " +
+        'displacement. The calculation is the same for all three.',
+    },
+  );
+}
 
 function resolveLabel(label: FieldLabel, comp: Component): string {
   return typeof label === 'function' ? label(comp) : label;

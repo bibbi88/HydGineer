@@ -3,7 +3,8 @@ import type { SimStepContext } from '../../core/types';
 import { appState } from '../../app/AppState';
 import { resetSettings, updateSettings } from '../../app/settings';
 import { createHydValve43 } from '../hyd/valves';
-import { createHydCylinderDouble } from '../hyd/actuators';
+import { createHydCylinderDouble, createHydMotor } from '../hyd/actuators';
+import { createHydPump } from '../hyd/supply';
 import { SPOOL_SHIFT, drawSpoolCutaway, fourWaySpec } from './spoolCutaway';
 import { oilColor } from './style';
 
@@ -73,5 +74,17 @@ describe('cutaway view', () => {
     expect(boreOilAt(spool.el, 141)).toBe(red);
     // B (92) now opens to the tank side, not to P.
     expect(boreOilAt(spool.el, 86)).not.toBe(red);
+  });
+
+  it('pumps and motors are drawn by their design: gear, swash plate or bent axis', () => {
+    const pump = createHydPump(layer(), 0, 0);
+    const motor = createHydMotor(layer(), 0, 0, 'variable');
+    const gearTeeth = (c: { el: HTMLElement }): number =>
+      c.el.querySelectorAll('.cutaway polygon').length;
+    // Automatic: a fixed pump has gears, a variable motor a swash plate (no gear teeth).
+    expect(gearTeeth(pump)).toBe(2);
+    expect(gearTeeth(motor)).toBe(0);
+    pump.restore({ ...pump.snapshot(), design: 'bent' });
+    expect(pump.snapshot()).toMatchObject({ design: 'bent' });
   });
 });
