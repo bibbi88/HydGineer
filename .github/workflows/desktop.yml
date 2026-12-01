@@ -179,12 +179,22 @@ jobs:
         run: |
           git tag -f desktop-latest
           git push -f origin desktop-latest
+      # GitHub dates a release by when it was first published, however often its files are
+      # replaced - so the latest build is published afresh each time (the tag stays), and its
+      # date and version show when it was built.
+      - name: Replace the previous latest release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete desktop-latest --yes --repo "$GITHUB_REPOSITORY" || true
+          echo "VERSION=$(.github/desktop-version.sh)" >> "$GITHUB_ENV"
       - name: Latest build (from main)
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: desktop-latest
-          name: HydGineer desktop app (latest)
+          name: HydGineer ${{ env.VERSION }} (latest build)
           make_latest: true
           files: artifacts/*
           body: |
