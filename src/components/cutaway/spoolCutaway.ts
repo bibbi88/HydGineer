@@ -75,6 +75,10 @@ export interface SpoolSpec {
   /** A tandem centre: a drilling through the spool joins the middle space to the outer ones,
    * its radial holes lining up only in the centre position. */
   tandem?: boolean;
+  /** A hand lever pushed by the viewer: where to (−1 spool full left … 1 full right), and
+   * whether they've let go. Only while `leverLive()` (while simulating). */
+  onLever?: (pos: number, done: boolean) => void;
+  leverLive?: () => boolean;
   /** Drawn this far right (the load-sensing valve's ports sit 10 further right). */
   dx?: number;
   /** More passages, each holding a port's oil (the load-sensing valve's LS line). */
@@ -268,6 +272,18 @@ export function drawSpoolCutaway(spec: SpoolSpec): SpoolCutaway {
           }),
         );
         rect(g, face + dir * 4 - 3, 18, 6, 20, METAL_DARK, metal);
+        // A wide, invisible grip along the handle, so it's easy to take hold of.
+        const grip = createSvgEl('line', {
+          x1: 0,
+          y1: 10,
+          x2: 0,
+          y2: -54,
+          stroke: 'transparent',
+          'stroke-width': 16,
+          'stroke-linecap': 'round',
+        });
+        lever.appendChild(grip);
+        if (spec.onLever) grabLever(lever, spec.onLever, spec.leverLive ?? (() => true));
       } else {
         // A roller on an arm, the cylinder's cam shown pressing it.
         lever.append(
@@ -456,6 +472,12 @@ export function drawSpoolCutaway(spec: SpoolSpec): SpoolCutaway {
     setTarget(next, en = {}) {
       target = next;
       energized = en;
+      // A lever the viewer can push starts its next push from where the spool's going.
+      for (const e of [ends.left, ends.right]) {
+        (e.lever as unknown as { setLeverPos?: (p: number) => void } | undefined)?.setLeverPos?.(
+          next / SPOOL_SHIFT,
+        );
+      }
     },
     setPressed(p) {
       pressed = p;
@@ -471,6 +493,58 @@ export function drawSpoolCutaway(spec: SpoolSpec): SpoolCutaway {
       shift = ctx ? ease(shift, target, dt, SHIFT_SPEED) : target;
       draw();
     },
+  };
+}
+
+/** Lets the viewer take hold of a lever and push it: dragging its knob sideways moves the spool
+ * the other way (the handle pivots above the rod), the whole travel over about 30 px. */
+function grabLever(
+  lever: SVGGElement,
+  onLever: (pos: number, done: boolean) => void,
+  live: () => boolean,
+): void {
+  lever.style.cursor = 'grab';
+  lever.style.pointerEvents = 'auto';
+  let drag: { x0: number; scale: number; pos0: number } | null = null;
+  let pos = 0;
+  const posAt = (clientX: number): number => {
+    if (!drag) return pos;
+    const dx = (clientX - drag.x0) / drag.scale;
+    return Math.max(-1, Math.min(1, drag.pos0 - dx / 30));
+  };
+  const move = (e: PointerEvent): void => {
+    if (!drag) return;
+    pos = posAt(e.clientX);
+    onLever(pos, false);
+  };
+  const up = (e: PointerEvent): void => {
+    if (!drag) return;
+    pos = posAt(e.clientX);
+    drag = null;
+    lever.style.cursor = 'grab';
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    onLever(pos, true);
+  };
+  const stop = (e: Event): void => {
+    if (live()) e.stopPropagation();
+  };
+  // Keep the press from selecting or moving the component, or reaching the symbol's own click.
+  lever.addEventListener('mousedown', stop);
+  lever.addEventListener('click', stop);
+  lever.addEventListener('pointerdown', (e) => {
+    if (!live()) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const scale = lever.ownerSVGElement?.getScreenCTM()?.a || 1;
+    drag = { x0: e.clientX, scale, pos0: pos };
+    lever.style.cursor = 'grabbing';
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  });
+  // Where the valve put the lever (a detent, a solenoid's... ) is where the next drag starts.
+  (lever as unknown as { setLeverPos?: (p: number) => void }).setLeverPos = (p) => {
+    if (!drag) pos = p;
   };
 }
 

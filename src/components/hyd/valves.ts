@@ -335,6 +335,9 @@ interface SpoolHolder {
   set(shift: number, energized?: { left?: boolean; right?: boolean }, pressed?: boolean): void;
 }
 
+/** A cutaway lever can be pushed while the simulation runs (or is paused). */
+const leverLive = (): boolean => appState.mode !== Modes.STOP;
+
 function spoolHolder(): SpoolHolder {
   const el = createSvgEl('g', { class: 'cutaway' }) as SVGGElement;
   let cur: SpoolCutaway | null = null;
@@ -442,6 +445,15 @@ export function createHydValve43(compLayer: HTMLElement, x: number, y: number): 
     const spec = fourWaySpec(sol ? 'solenoid' : 'lever', sol ? 'solenoid' : 'none', true, true);
     spec.lands = fourWayLands(center === 'parallel' || center === 'cross' ? 'closed' : center);
     spec.tandem = center === 'tandem';
+    // The cutaway's lever, pushed by hand: into whichever of its three detents it's nearest.
+    spec.leverLive = leverLive;
+    spec.onLever = (pos) => {
+      const next: -1 | 0 | 1 = pos > 0.4 ? -1 : pos < -0.4 ? 1 : 0;
+      if (next !== state) {
+        state = next;
+        applyState();
+      }
+    };
     spool.build(spec);
     applyState();
   }
@@ -553,7 +565,17 @@ export function createHydValve42(compLayer: HTMLElement, x: number, y: number): 
       drawLever(slide, 100, -1);
     }
     const sol = actuation === 'solenoid';
-    spool.build(fourWaySpec(sol ? 'solenoid' : 'lever', 'none', false, sol));
+    spool.build({
+      ...fourWaySpec(sol ? 'solenoid' : 'lever', 'none', false, sol),
+      // The cutaway's lever, pushed by hand: over to the right shifts it, back to the left resets.
+      leverLive,
+      onLever: (pos) => {
+        if (pos > 0 !== shifted) {
+          shifted = pos > 0;
+          applyState();
+        }
+      },
+    });
     applyState();
   }
   function applyState(): void {
@@ -752,7 +774,17 @@ export function createHydValve32(compLayer: HTMLElement, x: number, y: number): 
           ? '3/2 roller valve'
           : '3/2 hand valve',
     );
-    spool.build(threeWaySpec(actuation, normally === 'open'));
+    spool.build({
+      ...threeWaySpec(actuation, normally === 'open'),
+      // The cutaway's lever, pushed by hand: over to the right shifts it.
+      leverLive,
+      onLever: (pos) => {
+        if (actuation === 'lever' && pos > 0.5 !== shifted) {
+          shifted = pos > 0.5;
+          applyState();
+        }
+      },
+    });
     applyState();
   }
   function applyState(): void {
@@ -1828,6 +1860,13 @@ export function createHydValveLS(compLayer: HTMLElement, x: number, y: number): 
     spool.build({
       ...fourWaySpec(sol ? 'solenoid' : 'lever', sol ? 'solenoid' : 'none', true, true),
       dx: 10,
+      // The cutaway's lever: as far as it's pushed, the spool strokes (and the slider follows).
+      leverLive,
+      onLever: (pos) => {
+        stroke = -pos;
+        lever.value = String(Math.round(pos * 100));
+        applyState();
+      },
       extra: [
         {
           port: 'LS',
