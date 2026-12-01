@@ -1,0 +1,77 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import type { SimStepContext } from '../../core/types';
+import { appState } from '../../app/AppState';
+import { resetSettings, updateSettings } from '../../app/settings';
+import { createHydValve43 } from '../hyd/valves';
+import { createHydCylinderDouble } from '../hyd/actuators';
+import { SPOOL_SHIFT, drawSpoolCutaway, fourWaySpec } from './spoolCutaway';
+import { oilColor } from './style';
+
+const layer = (): HTMLElement => document.createElement('div');
+
+/** A step's context with these pressures (bar) and no flow. */
+function ctxWith(p: Record<string, number>): SimStepContext {
+  return {
+    dt: 1 / 60,
+    pressureAt: (port) => p[port] ?? 0,
+    flowAt: () => 0,
+    elementValue: () => 0,
+    elementLocked: () => false,
+    isPressurized: (port) => (p[port] ?? 0) > 1,
+    emitSignal: () => {},
+    readSignal: () => false,
+  };
+}
+
+/** The oil colour in the bore at `x` (null where a land is). */
+function boreOilAt(el: SVGGElement, x: number): string | null {
+  const spaces = [...el.querySelectorAll<SVGRectElement>('rect[height="15"]')].filter(
+    (r) => r.style.display !== 'none',
+  );
+  const hit = spaces.find((r) => {
+    const x0 = Number(r.getAttribute('x'));
+    return x >= x0 && x <= x0 + Number(r.getAttribute('width'));
+  });
+  return hit?.getAttribute('fill') ?? null;
+}
+
+describe('cutaway view', () => {
+  afterEach(() => {
+    resetSettings();
+    appState.components = [];
+  });
+
+  it('swaps the symbols for the cutaways and back', () => {
+    const valve = createHydValve43(layer(), 0, 0);
+    const cyl = createHydCylinderDouble(layer(), 0, 0);
+    const cut = (c: { el: HTMLElement }): SVGElement => c.el.querySelector('.cutaway')!;
+    expect(cut(valve).style.display).toBe('none');
+    expect(cut(cyl).style.display).toBe('none');
+    updateSettings({ componentView: 'cutaway' });
+    expect(cut(valve).style.display).toBe('');
+    expect(cut(cyl).style.display).toBe('');
+    expect(valve.el.querySelector<SVGElement>('.hydSpool')!.style.display).toBe('none');
+    // The ports stay.
+    expect(valve.el.querySelectorAll('.port').length).toBe(4);
+    updateSettings({ componentView: 'symbol' });
+    expect(cut(valve).style.display).toBe('none');
+  });
+
+  it('4/3 closed centre: the spool joins P to A only when pushed right', () => {
+    const spool = drawSpoolCutaway(fourWaySpec('solenoid', 'solenoid', true, true));
+    const ctx = ctxWith({ P: 100, A: 0, B: 0, T: 0 });
+    const red = oilColor(100);
+    spool.update(0, ctx);
+    // Centred: P's oil stays in the middle; the A and B grooves are under the lands.
+    expect(boreOilAt(spool.el, 120)).toBe(red);
+    expect(boreOilAt(spool.el, 148)).toBeNull();
+    expect(boreOilAt(spool.el, 176)).not.toBe(red);
+    // Pushed right: the space over P now reaches the A groove.
+    spool.setTarget(SPOOL_SHIFT);
+    spool.update(1, ctx);
+    expect(boreOilAt(spool.el, 120 + SPOOL_SHIFT)).toBe(red);
+    expect(boreOilAt(spool.el, 141)).toBe(red);
+    // B (92) now opens to the tank side, not to P.
+    expect(boreOilAt(spool.el, 86)).not.toBe(red);
+  });
+});

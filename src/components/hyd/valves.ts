@@ -1,5 +1,10 @@
 import type { Component, Probe, SimStepContext } from '../../core/types';
-import { orificeKFromRating, type HydElement } from '../../sim/hydraulics';
+import {
+  equivalentOrificeDiameter,
+  orificeKFromRating,
+  type HydElement,
+} from '../../sim/hydraulics';
+import { drawCheckCutaway, drawOneWayFcCutaway, drawThrottleCutaway } from '../cutaway/inline';
 import { getSignal } from '../../sim/signals';
 import { appState } from '../../app/AppState';
 import { Modes } from '../../app/modes';
@@ -14,6 +19,17 @@ import {
 } from './orificeSpec';
 import { clearFlow, paintFlow, paintPaths } from './flowPaint';
 import { FLOW_THRESHOLD } from '../../sim/pressureScale';
+import { attachCutaway, symbolArtIn, type CutawayPart } from '../cutaway/attach';
+import {
+  SPOOL_SHIFT,
+  SPOOL_SHIFT_32,
+  drawSpoolCutaway,
+  fourWayLands,
+  fourWaySpec,
+  threeWaySpec,
+  type SpoolCutaway,
+  type SpoolSpec,
+} from '../cutaway/spoolCutaway';
 import {
   INK,
   STROKE,
@@ -308,6 +324,44 @@ function nextFreeSolenoidKeys(count: number): string[] {
 
 type Actuation = 'solenoid' | 'lever';
 
+/** A valve's spool cutaway (cutaway/spoolCutaway.ts), rebuilt when its actuation or centre is
+ * changed: one part for attachCutaway, the current spool inside it. */
+interface SpoolHolder {
+  part: CutawayPart;
+  build(spec: SpoolSpec): void;
+  /** Where the spool goes; drawn at once while stopped. */
+  set(shift: number, energized?: { left?: boolean; right?: boolean }, pressed?: boolean): void;
+}
+
+function spoolHolder(): SpoolHolder {
+  const el = createSvgEl('g', { class: 'cutaway' }) as SVGGElement;
+  let cur: SpoolCutaway | null = null;
+  let last: {
+    shift: number;
+    energized?: { left?: boolean; right?: boolean };
+    pressed?: boolean;
+  } = { shift: 0 };
+  const apply = (): void => {
+    if (!cur) return;
+    cur.setTarget(last.shift, last.energized);
+    cur.setPressed(Boolean(last.pressed));
+    if (appState.mode === Modes.STOP) cur.update(0, null);
+  };
+  return {
+    part: { el, update: (dt, ctx) => cur?.update(dt, ctx) },
+    build(spec) {
+      cur = drawSpoolCutaway(spec);
+      el.replaceChildren(cur.el);
+      apply();
+      cur.update(0, null);
+    },
+    set(shift, energized, pressed) {
+      last = { shift, energized, pressed };
+      apply();
+    },
+  };
+}
+
 /** One line per flow path that is carrying oil, e.g. "P→A 14.2 L/min", in the direction it
  * actually flows. */
 function valveInfo(ctx: SimStepContext, elements: HydElement[]): string[] {
@@ -356,6 +410,7 @@ export function createHydValve43(compLayer: HTMLElement, x: number, y: number): 
   shell.setInfoSide('right');
   let cells: CellPaths[] = [];
 
+  const spool = spoolHolder();
   const [k1, k2] = nextFreeSolenoidKeys(2);
   let keyLeft = k1 ?? 'Y1';
   let keyRight = k2 ?? 'Y2';
@@ -381,10 +436,20 @@ export function createHydValve43(compLayer: HTMLElement, x: number, y: number): 
     } else {
       drawLever(slide, 60, -1);
     }
+    const sol = actuation === 'solenoid';
+    const spec = fourWaySpec(sol ? 'solenoid' : 'lever', sol ? 'solenoid' : 'none', true, true);
+    spec.lands = fourWayLands(center === 'parallel' || center === 'cross' ? 'closed' : center);
+    spec.tandem = center === 'tandem';
+    spool.build(spec);
     applyState();
   }
   function applyState(): void {
     slide.setAttribute('transform', `translate(${-state * CELL},0)`);
+    // The left box (P→A) in: the spool pushed right, by the left solenoid.
+    spool.set(-state * SPOOL_SHIFT, {
+      left: actuation === 'solenoid' && state === -1,
+      right: actuation === 'solenoid' && state === 1,
+    });
   }
   draw();
 
@@ -399,7 +464,7 @@ export function createHydValve43(compLayer: HTMLElement, x: number, y: number): 
   });
 
   const comp = hydComponentBase(shell, HYD_VALVE_43_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     // The spool's position, for the diagram recorder: when the valve was switched.
     probes: (): Probe[] => [
       { key: 'spool', label: 'Spool (−1 left, 0 centre, 1 right)', unit: 'position', value: state },
@@ -440,6 +505,8 @@ export function createHydValve43(compLayer: HTMLElement, x: number, y: number): 
       clearFlow([...allCellEls(cells), ...Object.values(leads).flat()]);
     },
   });
+  attachCutaway(comp, shell.g, spool.part, symbolArtIn(shell.g));
+  return comp;
 }
 
 /**
@@ -464,6 +531,7 @@ export function createHydValve42(compLayer: HTMLElement, x: number, y: number): 
   shell.setInfoSide('right');
   let cells: CellPaths[] = [];
 
+  const spool = spoolHolder();
   let key = nextFreeSolenoidKeys(1)[0] ?? 'Y1';
   let actuation: Actuation = 'solenoid';
   let qNom = 30;
@@ -482,10 +550,16 @@ export function createHydValve42(compLayer: HTMLElement, x: number, y: number): 
     } else {
       drawLever(slide, 100, -1);
     }
+    const sol = actuation === 'solenoid';
+    spool.build(fourWaySpec(sol ? 'solenoid' : 'lever', 'none', false, sol));
     applyState();
   }
   function applyState(): void {
     slide.setAttribute('transform', `translate(${shifted ? 0 : -CELL},0)`);
+    // At rest the spring holds the spool left (P→B, A→T); shifted it's pushed right.
+    spool.set((shifted ? 1 : -1) * SPOOL_SHIFT, {
+      left: actuation === 'solenoid' && shifted,
+    });
   }
   draw();
 
@@ -497,7 +571,7 @@ export function createHydValve42(compLayer: HTMLElement, x: number, y: number): 
   });
 
   const comp = hydComponentBase(shell, HYD_VALVE_42_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     // The spool's position, for the diagram recorder: when the valve was switched.
     probes: (): Probe[] => [
       { key: 'spool', label: 'Spool (1 shifted)', unit: 'position', value: shifted ? 1 : 0 },
@@ -534,6 +608,8 @@ export function createHydValve42(compLayer: HTMLElement, x: number, y: number): 
       clearFlow([...allCellEls(cells), ...Object.values(leads).flat()]);
     },
   });
+  attachCutaway(comp, shell.g, spool.part, symbolArtIn(shell.g));
+  return comp;
 }
 
 /** How a 3/2 valve is shifted: by hand (lever with detent), a solenoid, or mechanically by a
@@ -642,6 +718,7 @@ export function createHydValve32(compLayer: HTMLElement, x: number, y: number): 
   let cells: CellPaths[] = [];
   /** The cylinder's cam on the roller, shown while it presses it. */
   let cam: SVGElement | null = null;
+  const spool = spoolHolder();
 
   let key = nextFreeSolenoidKeys(1)[0] ?? 'Y1';
   /** The sensor (cylinder position signal) that presses the roller. */
@@ -673,12 +750,18 @@ export function createHydValve32(compLayer: HTMLElement, x: number, y: number): 
           ? '3/2 roller valve'
           : '3/2 hand valve',
     );
+    spool.build(threeWaySpec(actuation, normally === 'open'));
     applyState();
   }
   function applyState(): void {
     slide.setAttribute('transform', `translate(${shifted ? 0 : -CELL},0)`);
     // The cylinder's cam sits on the roller while it holds the valve shifted.
     if (cam) cam.style.display = shifted ? '' : 'none';
+    spool.set(
+      shifted ? SPOOL_SHIFT_32 : 0,
+      { left: actuation === 'solenoid' && shifted },
+      actuation === 'roller' && shifted,
+    );
   }
   draw();
 
@@ -690,7 +773,7 @@ export function createHydValve32(compLayer: HTMLElement, x: number, y: number): 
   });
 
   const comp = hydComponentBase(shell, HYD_VALVE_32_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     // The spool's position, for the diagram recorder: when the valve was switched.
     probes: (): Probe[] => [
       { key: 'spool', label: 'Spool (1 shifted)', unit: 'position', value: shifted ? 1 : 0 },
@@ -740,6 +823,8 @@ export function createHydValve32(compLayer: HTMLElement, x: number, y: number): 
       clearFlow([...allCellEls(cells), ...Object.values(leads).flat()]);
     },
   });
+  attachCutaway(comp, shell.g, spool.part, symbolArtIn(shell.g));
+  return comp;
 }
 
 /** Two-port inline valve layout: IN at the bottom, OUT at the top, 60 px apart. */
@@ -774,7 +859,8 @@ export function createHydCheck(compLayer: HTMLElement, x: number, y: number): Co
   shell.setInfoSide('right');
   let crack = 0.5;
   const comp = hydComponentBase(shell, HYD_CHECK_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  const art = symbolArtIn(g);
+  Object.assign(comp, {
     hydElements: (): HydElement[] => [
       { kind: 'check', a: 'IN', b: 'OUT', crack, k: orificeKFromRating(40, 2) },
     ],
@@ -794,6 +880,8 @@ export function createHydCheck(compLayer: HTMLElement, x: number, y: number): Co
       clearFlow([...inLead, ...outLead]);
     },
   });
+  attachCutaway(comp, g, drawCheckCutaway(), art);
+  return comp;
 }
 
 /**
@@ -896,7 +984,8 @@ export function createHydThrottle(compLayer: HTMLElement, x: number, y: number):
   }
   refresh();
   const comp = hydComponentBase(shell, HYD_THROTTLE_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  const art = symbolArtIn(g);
+  Object.assign(comp, {
     hydElements: (): HydElement[] => [{ kind: 'orifice', a: 'IN', b: 'OUT', k: orificeK(spec) }],
     step(_dt: number, ctx: SimStepContext): void {
       const q = ctx.elementValue(0);
@@ -915,6 +1004,10 @@ export function createHydThrottle(compLayer: HTMLElement, x: number, y: number):
       clearFlow([...inHalf, ...outHalf]);
     },
   });
+  // The needle out as far as the orifice's equivalent bore (wide open at 6 mm).
+  const opening = (): number => equivalentOrificeDiameter(orificeK(spec)) / 6;
+  attachCutaway(comp, g, drawThrottleCutaway(opening), art);
+  return comp;
 }
 
 /** One-way flow control: throttled IN (top) → OUT (bottom), free flow OUT → IN through the
@@ -967,7 +1060,8 @@ export function createHydOneWayFlowControl(
   }
   refresh();
   const comp = hydComponentBase(shell, HYD_ONE_WAY_FC_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  const art = symbolArtIn(g);
+  Object.assign(comp, {
     hydElements: (): HydElement[] => [
       { kind: 'orifice', a: 'IN', b: 'OUT', k: orificeK(spec) },
       { kind: 'check', a: 'OUT', b: 'IN', crack: 0.5, k: orificeKFromRating(40, 2) },
@@ -994,6 +1088,9 @@ export function createHydOneWayFlowControl(
       clearFlow([...inHalf, ...outHalf, ...bypassOut, ...bypassIn]);
     },
   });
+  const opening = (): number => equivalentOrificeDiameter(orificeK(spec)) / 6;
+  attachCutaway(comp, g, drawOneWayFcCutaway(opening), art);
+  return comp;
 }
 
 /**

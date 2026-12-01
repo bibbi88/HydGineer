@@ -8,6 +8,10 @@ import { getSignal } from '../../sim/signals';
 import { textbookModel } from '../../app/settings';
 import { appState } from '../../app/AppState';
 import { Modes } from '../../app/modes';
+import { attachCutaway, symbolArtIn } from '../cutaway/attach';
+import { drawReliefCutaway } from '../cutaway/inline';
+import { drawGearUnit } from '../cutaway/gear';
+import { OIL_RETURN, oilColor } from '../cutaway/style';
 import {
   INK,
   STROKE,
@@ -102,6 +106,8 @@ export function createHydPump(
     }),
   );
   line(g, cx, 10, cx, cy - r);
+  // The symbol's circle, triangle and outlet lead: what the cutaway's gear pump replaces.
+  const pumpArt = [...g.children];
   // Drive shaft and electric motor.
   line(g, cx + r, cy - 2, 71, cy - 2, { 'stroke-width': 1.5 });
   line(g, cx + r, cy + 2, 71, cy + 2, { 'stroke-width': 1.5 });
@@ -237,7 +243,7 @@ export function createHydPump(
 
   let probeList: Probe[] = [];
   const comp = hydComponentBase(shell, type, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     probes: () => probeList,
     recompute(): void {
       const next = signalSaysRun();
@@ -337,6 +343,25 @@ export function createHydPump(
       clearFlow(lsLine);
     },
   });
+  // The cutaway view: a gear pump in place of the circle, turning while the motor runs.
+  const gears = drawGearUnit(cx, cy, 10, cy + r + 4);
+  attachCutaway(
+    comp,
+    g,
+    {
+      el: gears.el,
+      update(dt, ctx) {
+        const turning = ctx !== null && running;
+        if (turning) gears.turn((speed / 60) * 360 * dt * 0.1);
+        gears.setOil(
+          ctx ? oilColor(ctx.pressureAt('P')) : oilColor(0),
+          turning ? OIL_RETURN : oilColor(0),
+        );
+      },
+    },
+    pumpArt,
+  );
+  return comp;
 }
 
 /**
@@ -513,7 +538,8 @@ export function createHydRelief(compLayer: HTMLElement, x: number, y: number): C
   refresh();
 
   const comp = hydComponentBase(shell, HYD_RELIEF_TYPE, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  const art = symbolArtIn(g);
+  Object.assign(comp, {
     hydElements: (): HydElement[] => [
       { kind: 'relief', a: 'P', b: 'T', set: setting, gain: RELIEF_GAIN },
     ],
@@ -542,6 +568,14 @@ export function createHydRelief(compLayer: HTMLElement, x: number, y: number): C
       clearFlow([...pLead, ...tLead, ...throughArrow, ...pilotLine]);
     },
   });
+  // The setting shows as the adjusting screw instead.
+  attachCutaway(
+    comp,
+    g,
+    drawReliefCutaway(() => setting),
+    [...art, setText],
+  );
+  return comp;
 }
 
 /** Pressure gauge: reads the pressure of the line it is connected to. */

@@ -31,6 +31,7 @@ export type IconName =
   | 'rotateCcw'
   | 'flipHorizontal'
   | 'grid'
+  | 'cutaway'
   | 'tips'
   | 'document'
   | 'settings'
@@ -144,6 +145,11 @@ const ICONS: Record<IconName, Shape[]> = {
     ['path', { d: 'M12 8v2' }],
     ['path', { d: 'M12 14v2' }],
     ['path', { d: 'M12 20v2' }],
+  ],
+  cutaway: [
+    ['rect', { x: 2.5, y: 7, width: 14, height: 10, rx: 1 }],
+    ['path', { d: 'M9 7v10M11 7v10M11 12h10.5' }],
+    ['path', { d: 'M4.5 9.5l2-2M4.5 12.5l4-4M5 15.5l3.5-3.5' }],
   ],
   grid: [
     ['rect', { x: 3, y: 3, width: 18, height: 18, rx: 2 }],

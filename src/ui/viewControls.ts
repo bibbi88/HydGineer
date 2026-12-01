@@ -6,6 +6,8 @@ import { getSelectedComponents, onSelectionChange } from '../interaction/selecti
 import { iconButton } from './iconButton';
 import { loadGridPreference, saveGridPreference } from '../app/gridPreference';
 import { setGridEnabled } from '../core/grid';
+import { getComponentView, setComponentView } from '../app/componentView';
+import { onSettingsChange } from '../app/settings';
 
 /** One press of zoom in/out. 1.25 gives roughly the same feel per click as a wheel notch does
  * per detent, so the two ways of zooming don't behave noticeably differently. */
@@ -111,5 +113,20 @@ export function renderViewControls(
   }
   setGrid(gridOn);
 
-  container.append(zoomOutBtn, readout, zoomInBtn, fitBtn, selectionBtn, gridBtn);
+  // Symbols or cutaways (app/componentView.ts): a toggle, lit while the cutaways show.
+  const cutawayBtn = iconButton(
+    'cutaway',
+    'Cutaway view - the real parts in section, moving with the simulation',
+    () => setComponentView(getComponentView() === 'cutaway' ? 'symbol' : 'cutaway'),
+    'Cutaway',
+  );
+  const refreshCutaway = (): void => {
+    const on = getComponentView() === 'cutaway';
+    cutawayBtn.classList.toggle('iconBtn--active', on);
+    cutawayBtn.setAttribute('aria-pressed', String(on));
+  };
+  onSettingsChange(refreshCutaway);
+  refreshCutaway();
+
+  container.append(zoomOutBtn, readout, zoomInBtn, fitBtn, selectionBtn, gridBtn, cutawayBtn);
 }

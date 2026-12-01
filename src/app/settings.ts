@@ -22,6 +22,8 @@ export interface Settings {
    * calculation (Q = V·n·ηv); 'detailed' - leakage grows with pressure, ηv being the figure at
    * the rated pressure (and, for a motor, the rated speed). */
   calcModel: 'textbook' | 'detailed';
+  /** Components drawn as ISO symbols, or as cutaways of the real parts (app/componentView.ts). */
+  componentView: 'symbol' | 'cutaway';
 }
 
 const STORAGE_KEY = 'hydgineer.settings';
@@ -34,6 +36,7 @@ const DEFAULTS: Settings = {
   checkUpdates: true,
   toolbarStyle: 'text',
   calcModel: 'textbook',
+  componentView: 'symbol',
 };
 
 let settings: Settings = load();
@@ -52,6 +55,7 @@ function load(): Settings {
         typeof saved.checkUpdates === 'boolean' ? saved.checkUpdates : DEFAULTS.checkUpdates,
       toolbarStyle: saved.toolbarStyle === 'icons' ? 'icons' : DEFAULTS.toolbarStyle,
       calcModel: saved.calcModel === 'detailed' ? 'detailed' : DEFAULTS.calcModel,
+      componentView: saved.componentView === 'cutaway' ? 'cutaway' : DEFAULTS.componentView,
     };
   } catch {
     return { ...DEFAULTS };

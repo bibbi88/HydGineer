@@ -6,6 +6,10 @@ import { Modes } from '../../app/modes';
 import { createPort, createPortLabel, createSvgEl } from '../shared/svgHelpers';
 import { nextCylinderLetter, isCylinderLetterInUse } from '../shared/letters';
 import { drawSensorMarks, showSensorMarkStates } from '../shared/sensorMarks';
+import { drawCylinderCutaway } from '../cutaway/cylinderCutaway';
+import { attachCutaway, followView, symbolArtIn } from '../cutaway/attach';
+import { drawGearUnit } from '../cutaway/gear';
+import { oilColor } from '../cutaway/style';
 import {
   defaultSensors,
   isInSensorRange,
@@ -74,6 +78,13 @@ interface CylinderDrawing {
   tip: SVGRectElement;
   spring: SVGPathElement | null;
   update(pos: number): void;
+  /** The cutaway's oil after a step (`ctx`), or at rest (null). */
+  showOil(ctx: SimStepContext | null): void;
+}
+
+/** A cylinder chamber's oil: red by pressure, blue while it's pushed back out to tank. */
+function chamberOil(ctx: SimStepContext, port: string): string {
+  return oilColor(ctx.pressureAt(port), ctx.flowAt(port) > 0.005);
 }
 
 function drawCylinder(
@@ -123,6 +134,25 @@ function drawCylinder(
     line(g, 170, BODY_Y + BODY_H, 170, BODY_Y + BODY_H + 8, { 'stroke-width': 1.5 });
     line(g, 165, BODY_Y + BODY_H + 8, 175, BODY_Y + BODY_H + 8, { 'stroke-width': 1.5 });
   }
+  // The cutaway view (app/componentView.ts): the cylinder in section, in the symbol's own box.
+  // (The lead lines to the ports go too: the cutaway's pipes run in instead.)
+  const symbolArt = symbolArtIn(g);
+  const cutaway = drawCylinderCutaway({
+    x: BODY_X,
+    y: BODY_Y,
+    w: BODY_W,
+    h: BODY_H,
+    portA: 30,
+    portB: withPortB ? 170 : null,
+    portY: 70,
+    rodH: 8,
+    tipW: 6,
+    tipH: 18,
+    doubleRod: rodBothEnds,
+    spring: withSpring,
+  });
+  followView(shell.el, g, cutaway.el, symbolArt);
+
   createPortLabel(g, 38, 72, 'A', { anchor: 'start', fontSize: 10 });
   if (withPortB) createPortLabel(g, 162, 72, 'B', { anchor: 'end', fontSize: 10 });
 
@@ -162,10 +192,23 @@ function drawCylinder(
       tip2.setAttribute('x', String(rod2End - 6));
     }
     if (spring) spring.setAttribute('d', springPath(rodStart + 1, BODY_X + BODY_W - 1));
+    // The cutaway's piston spans the barrel between its end caps as the symbol's does its box.
+    const frac = (px - BODY_X - 2) / travel;
+    cutaway.place(
+      BODY_X + 8 + frac * (BODY_W - 26 - (spring ? 4 * SPRING_MIN_PITCH : 0)),
+      rodEnd + 6,
+      rod2 ? px - 184 - 6 : undefined,
+    );
+  }
+  function showOil(ctx: SimStepContext | null): void {
+    if (!ctx) cutaway.setOil(oilColor(0), oilColor(0));
+    else cutaway.setOil(chamberOil(ctx, 'A'), withPortB ? chamberOil(ctx, 'B') : oilColor(0));
   }
   update(0);
+  showOil(null);
   refreshMarks();
-  return { piston, rod, tip, spring, update };
+  appState.onModeChange(() => appState.mode === Modes.STOP && showOil(null), shell.el);
+  return { piston, rod, tip, spring, update, showOil };
 }
 
 function fmtVel(v: number): string {
@@ -316,6 +359,7 @@ export function createHydCylinderDouble(
       const v = ctx.elementValue(0);
       pos = Math.max(0, Math.min(1, pos + (v * dt * 1000) / Math.max(1, stroke)));
       drawing.update(pos);
+      drawing.showOil(ctx);
       vLast = ctx.elementLocked(0) ? 0 : v;
       const pA = ctx.pressureAt('A');
       const pB = ctx.pressureAt('B');
@@ -436,6 +480,7 @@ export function createHydCylinderSingle(compLayer: HTMLElement, x: number, y: nu
       const v = ctx.elementValue(0);
       pos = Math.max(0, Math.min(1, pos + (v * dt * 1000) / Math.max(1, stroke)));
       drawing.update(pos);
+      drawing.showOil(ctx);
       vLast = ctx.elementLocked(0) ? 0 : v;
       const pA = ctx.pressureAt('A');
       peakA = Math.max(peakA, pA);
@@ -541,6 +586,8 @@ export function createHydMotor(
   );
   line(g, cx, 10, cx, cy - r);
   line(g, cx, 90, cx, cy + r);
+  // The symbol's circle, triangles and leads: what the cutaway's gear motor replaces.
+  const motorArt = [...g.children];
   // Variable displacement: the ISO adjustment arrow through the motor.
   if (variable) adjustArrow(g, cx, cy, 22);
   line(g, cx + r, cy - 2, 62, cy - 2, { 'stroke-width': 1.5 });
@@ -614,7 +661,7 @@ export function createHydMotor(
 
   let probeList: Probe[] = [];
   const comp = hydComponentBase(shell, type, x, y, svgW, svgH, ports);
-  return Object.assign(comp, {
+  Object.assign(comp, {
     probes: () => probeList,
     hydElements: (): HydElement[] => [
       {
@@ -701,4 +748,22 @@ export function createHydMotor(
       shell.setInfo([]);
     },
   });
+  // The cutaway view: a gear motor in place of the circle, turning with the shaft.
+  const gears = drawGearUnit(cx, cy, 10, 90);
+  attachCutaway(
+    comp,
+    g,
+    {
+      el: gears.el,
+      update(dt, ctx) {
+        if (ctx) gears.turn(ctx.elementValue(0) * 360 * dt * 0.1);
+        gears.setOil(
+          ctx ? chamberOil(ctx, 'B') : oilColor(0),
+          ctx ? chamberOil(ctx, 'A') : oilColor(0),
+        );
+      },
+    },
+    motorArt,
+  );
+  return comp;
 }
