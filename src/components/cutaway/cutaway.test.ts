@@ -63,17 +63,20 @@ describe('cutaway view', () => {
     const ctx = ctxWith({ P: 100, A: 0, B: 0, T: 0 });
     const red = oilColor(100);
     spool.update(0, ctx);
-    // Centred: P's oil stays in the middle; the A and B grooves are under the lands.
-    expect(boreOilAt(spool.el, 120)).toBe(red);
-    expect(boreOilAt(spool.el, 148)).toBeNull();
-    expect(boreOilAt(spool.el, 176)).not.toBe(red);
-    // Pushed right: the space over P now reaches the A groove.
+    // Centred: P's groove (120) is under its land, A's (92) and B's (148) shut off on their own.
+    expect(boreOilAt(spool.el, 120)).toBeNull();
+    expect(boreOilAt(spool.el, 92)).not.toBe(red);
+    expect(boreOilAt(spool.el, 148)).not.toBe(red);
+    // Pushed right: P's groove opens on its left, into the space over A.
     spool.setTarget(SPOOL_SHIFT);
     spool.update(1, ctx);
-    expect(boreOilAt(spool.el, 120 + SPOOL_SHIFT)).toBe(red);
-    expect(boreOilAt(spool.el, 141)).toBe(red);
-    // B (92) now opens to the tank side, not to P.
-    expect(boreOilAt(spool.el, 86)).not.toBe(red);
+    expect(boreOilAt(spool.el, 92)).toBe(red);
+    expect(boreOilAt(spool.el, 148)).not.toBe(red);
+    // Pushed left: to B instead.
+    spool.setTarget(-SPOOL_SHIFT);
+    spool.update(1, ctx);
+    expect(boreOilAt(spool.el, 148)).toBe(red);
+    expect(boreOilAt(spool.el, 92)).not.toBe(red);
   });
 
   it('pumps and motors are drawn by their design: gear, swash plate or bent axis', () => {

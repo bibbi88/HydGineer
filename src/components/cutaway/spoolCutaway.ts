@@ -48,6 +48,9 @@ export interface SpoolGroove {
   port: string;
   /** The drilling from the port (the first point, at the body's face) to the groove. */
   drill: Array<[number, number]>;
+  /** A drilling in another plane than the section, crossing another one: drawn faint and
+   * dashed, behind it (the core passage joining the two tank grooves). */
+  behind?: boolean;
 }
 
 /** A land: its left and right edges at the spool's rest position; `hole`, a float centre's
@@ -143,13 +146,22 @@ export function drawSpoolCutaway(spec: SpoolSpec): SpoolCutaway {
   for (const e of spec.extra ?? []) pipes.push({ port: e.port, ...pipe(g, e.pts, 3) });
 
   // Drillings (drawn over the body, under the grooves), then the grooves.
-  const drills = spec.grooves.map((gr) => ({
-    port: gr.port,
-    ...pipe(g, [
+  // Those behind the section first, so the ones in it are drawn over them.
+  const ordered = [...spec.grooves].sort(
+    (a, b) => Number(Boolean(b.behind)) - Number(Boolean(a.behind)),
+  );
+  const drills = ordered.map((gr) => {
+    const d = pipe(g, [
       ...gr.drill,
       [gr.x, gr.drill[gr.drill.length - 1]![1] < CY ? CY - GROOVE_R + 1 : CY + GROOVE_R - 1],
-    ]),
-  }));
+    ]);
+    if (gr.behind) {
+      d.wall.setAttribute('stroke-dasharray', '3 2');
+      d.wall.setAttribute('opacity', '0.5');
+      d.core.setAttribute('opacity', '0.8');
+    }
+    return { port: gr.port, ...d };
+  });
   const grooves = spec.grooves.map((gr) => ({
     ...gr,
     el: rect(g, gr.x - GROOVE_W / 2, CY - GROOVE_R, GROOVE_W, 2 * GROOVE_R, OIL_IDLE, metal),
@@ -429,20 +441,22 @@ export function drawSpoolCutaway(spec: SpoolSpec): SpoolCutaway {
         setAttrIfChanged(drill, 'stroke', both.color);
       } else setAttrIfChanged(drill, 'stroke', METAL_DARK);
     });
-    // A tandem centre: in the centre position the drilling joins the middle space to the ends.
+    // A tandem centre: a drilling along the spool with radial holes in the middle of the P and
+    // T lands - over their grooves only in the centre position, joining P to T.
     if (tandemDrill) {
-      const mid = spaces.findIndex(([a, b]) => a < 120 + s && b > 120 + s);
-      const open = Math.abs(s) < 2 && mid >= 0;
+      const holes = [64, 120, 176].map((x) => x + s);
       setAttrIfChanged(
         tandemDrill,
         'd',
-        `M ${120 + s} ${CY - CORE_R - 1} V ${CY} M ${spec.coreL + s + 4} ${CY} H ${spec.coreR + s - 4}`,
+        `M ${holes[0]} ${CY} H ${holes[2]} ` +
+          holes.map((x) => `M ${x} ${CY - BORE_R} V ${CY}`).join(' '),
       );
-      if (open) {
-        const all = pick(spaceOil);
-        for (let i = 0; i < spaceOil.length; i++) spaceOil[i] = all;
-        setAttrIfChanged(tandemDrill, 'stroke', all.color);
-      } else setAttrIfChanged(tandemDrill, 'stroke', METAL_DARK);
+      const open = Math.abs(s) < 4;
+      setAttrIfChanged(
+        tandemDrill,
+        'stroke',
+        open ? pick([oil.get('P')!, oil.get('T')!]).color : METAL_DARK,
+      );
     }
 
     // Draw the spaces.
@@ -583,6 +597,8 @@ export function fourWaySpec(
       {
         x: 64,
         port: 'T',
+        // The core passage from T across to the left tank groove, behind P's drilling.
+        behind: true,
         drill: [
           [130, 90],
           [130, DRILL_BOT + 2],
@@ -591,11 +607,11 @@ export function fourWaySpec(
       },
       {
         x: 92,
-        port: 'B',
+        port: 'A',
         drill: [
-          [130, 30],
-          [130, DRILL_TOP + 4],
-          [92, DRILL_TOP + 4],
+          [110, 30],
+          [110, DRILL_TOP],
+          [92, DRILL_TOP],
         ],
       },
       {
@@ -609,10 +625,10 @@ export function fourWaySpec(
       },
       {
         x: 148,
-        port: 'A',
+        port: 'B',
         drill: [
-          [110, 30],
-          [110, DRILL_TOP],
+          [130, 30],
+          [130, DRILL_TOP],
           [148, DRILL_TOP],
         ],
       },
@@ -642,24 +658,17 @@ export function fourWaySpec(
   };
 }
 
-/** The lands over the B and A grooves for each centre: overlapping them (closed, tandem), short
- * of them (open), or with holes to the tank side (float). */
+/** The lands over the P groove and the two T grooves, so pushed right the spool joins P to A
+ * (and B to T), pushed left P to B (A to T), with the grooves in the ports' order. For each
+ * centre: overlapping their grooves (closed, tandem - whose drilling joins P to T in the middle),
+ * all short of them (open), or the T lands short of theirs (float: A and B to tank). */
 export function fourWayLands(center: 'closed' | 'tandem' | 'float' | 'open'): SpoolLand[] {
-  if (center === 'open') {
-    return [
-      { l: 87, r: 97 },
-      { l: 143, r: 153 },
-    ];
-  }
-  if (center === 'float') {
-    return [
-      { l: 82, r: 102, hole: { to: 'left' } },
-      { l: 138, r: 158, hole: { to: 'right' } },
-    ];
-  }
+  const p = center === 'open' ? { l: 116, r: 124 } : { l: 110, r: 130 };
+  const narrowT = center === 'open' || center === 'float';
   return [
-    { l: 82, r: 102 },
-    { l: 138, r: 158 },
+    narrowT ? { l: 60, r: 68 } : { l: 54, r: 74 },
+    p,
+    narrowT ? { l: 172, r: 180 } : { l: 166, r: 186 },
   ];
 }
 
@@ -682,7 +691,8 @@ export function threeWaySpec(left: EndActuator, normallyOpen: boolean): SpoolSpe
         ];
   return {
     grooves: [
-      { x: 92, port: lp, drill: drill(lp, 92) },
+      // Normally closed, T's drilling crosses P's: drawn behind it.
+      { x: 92, port: lp, drill: drill(lp, 92), behind: lp === 'T' },
       {
         x: 120,
         port: 'A',
