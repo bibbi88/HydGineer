@@ -122,7 +122,7 @@ interface ReadonlyTextField {
 }
 
 /** A plain boolean snapshot key/value, e.g. a cylinder's "show force" toggle. */
-interface CheckboxField {
+interface CheckboxField extends Conditional {
   kind: 'checkbox';
   key: string;
   label: FieldLabel;
@@ -771,11 +771,65 @@ const INSPECTOR_FIELDS: Record<string, InspectorField[]> = {
   ],
   [HYD_VALVE_43_TYPE]: [
     { kind: 'actuatorMode', label: 'Valve type', options: swapFamilyOf(HYD_VALVE_43_TYPE) },
-    { kind: 'select', key: 'actuation', label: 'Actuation', options: ACTUATION_OPTIONS },
+    {
+      kind: 'select',
+      key: 'actuation',
+      label: 'Actuation',
+      options: [
+        { value: 'solenoid', label: 'Solenoid (electric)' },
+        { value: 'lever', label: 'Hand lever' },
+      ],
+    },
+    {
+      kind: 'select',
+      key: 'operation',
+      label: 'Operation',
+      options: [
+        { value: 'onoff', label: 'On/off (switching)' },
+        { value: 'proportional', label: 'Proportional' },
+      ],
+    },
     { kind: 'select', key: 'center', label: 'Centre position', options: CENTER_OPTIONS },
-    { kind: 'text', key: 'keyLeft', label: 'Left solenoid (P→A, B→T)' },
-    { kind: 'text', key: 'keyRight', label: 'Right solenoid (P→B, A→T)' },
-    VALVE_FLOW_FIELD,
+    {
+      kind: 'text',
+      key: 'keyLeft',
+      label: 'Left solenoid (P→A, B→T)',
+      showIf: (snap) => snap.actuation === 'solenoid',
+    },
+    {
+      kind: 'text',
+      key: 'keyRight',
+      label: 'Right solenoid (P→B, A→T)',
+      showIf: (snap) => snap.actuation === 'solenoid',
+    },
+    {
+      kind: 'number',
+      key: 'solenoidStroke',
+      label: 'Solenoid stroke (%)',
+      min: 1,
+      max: 100,
+      step: 5,
+      showIf: (snap) => snap.actuation === 'solenoid' && snap.operation === 'proportional',
+    },
+    {
+      kind: 'checkbox',
+      key: 'springReturn',
+      label: 'Lever returns to centre when let go',
+      showIf: (snap) => snap.actuation === 'lever' && snap.operation === 'proportional',
+    },
+    {
+      kind: 'note',
+      showIf: (snap) => snap.operation === 'proportional',
+      text: (snap) =>
+        snap.actuation === 'lever'
+          ? 'Proportional: while simulating, the slider over the valve (or the lever in the ' +
+            'cutaway view) opens it as far as it is pushed - half way, half the flow at the ' +
+            'same pressure drop.'
+          : 'Proportional: an energized solenoid drives the spool to the set stroke, ramping ' +
+            'there in about 0.2 s; the opening, and so the flow at a given pressure drop, ' +
+            'follows it.',
+    },
+    { ...VALVE_FLOW_FIELD, label: 'Nominal flow (L/min at Δp 5 bar per path, fully open)' },
   ],
   [HYD_VALVE_42_TYPE]: [
     { kind: 'actuatorMode', label: 'Valve type', options: swapFamilyOf(HYD_VALVE_42_TYPE) },

@@ -415,16 +415,44 @@ export function createHydValve43(compLayer: HTMLElement, x: number, y: number): 
   shell.setInfoSide('right');
   let cells: CellPaths[] = [];
 
+  // A proportional hand valve's lever: a slider over the symbol, shown while simulating (as the
+  // load-sensing valve's - see app.css).
+  const slider = document.createElement('input');
+  slider.type = 'range';
+  slider.min = '-100';
+  slider.max = '100';
+  slider.step = '5';
+  slider.value = '0';
+  slider.className = 'lsLever';
+  slider.title =
+    'Lever: right = P→A (the left box over the ports), left = P→B, middle = centre ' +
+    '(double-click to centre)';
+  for (const ev of ['mousedown', 'pointerdown', 'click', 'dblclick'] as const) {
+    slider.addEventListener(ev, (e) => e.stopPropagation());
+  }
+  shell.el.appendChild(slider);
+
   const spool = spoolHolder();
   const [k1, k2] = nextFreeSolenoidKeys(2);
   let keyLeft = k1 ?? 'Y1';
   let keyRight = k2 ?? 'Y2';
   let center: CellKind = 'closed';
   let actuation: Actuation = 'solenoid';
+  /** Switching (on/off, detents) or proportional (opening as far as the spool strokes). */
+  let operation: 'onoff' | 'proportional' = 'onoff';
+  /** Proportional solenoids: how far an energized one strokes the spool, %. */
+  let solenoidStroke = 100;
+  /** Proportional hand lever: back to the centre when let go (else it stays where it's left). */
+  let springReturn = false;
   let qNom = 30;
-  /** -1 = left box (P→A), 0 = centre, 1 = right box (P→B). */
-  let state: -1 | 0 | 1 = 0;
+  /** The spool: −1 = left box (P→A) fully in, 0 = centre, 1 = right box (P→B); proportional,
+   * anywhere between. */
+  let pos = 0;
+  /** Where the solenoids drive a proportional spool to (it ramps there). */
+  let solTarget = 0;
   let lastElements: HydElement[] = [];
+
+  const proportional = (): boolean => operation === 'proportional';
 
   function draw(): void {
     slide.replaceChildren();
@@ -440,17 +468,29 @@ export function createHydValve43(compLayer: HTMLElement, x: number, y: number): 
       drawSpring(slide, 180, 1);
     } else {
       drawLever(slide, 60, -1);
+      // A proportional lever with spring return has its centring springs too.
+      if (proportional() && springReturn) {
+        drawSpring(slide, 60, -1, BODY_Y + 36);
+        drawSpring(slide, 180, 1);
+      }
     }
+    slider.style.display = actuation === 'lever' && proportional() ? '' : 'none';
     const sol = actuation === 'solenoid';
     const spec = fourWaySpec(sol ? 'solenoid' : 'lever', sol ? 'solenoid' : 'none', true, true);
     spec.lands = fourWayLands(center === 'parallel' || center === 'cross' ? 'closed' : center);
     spec.tandem = center === 'tandem';
-    // The cutaway's lever, pushed by hand: into whichever of its three detents it's nearest.
+    // The cutaway's lever, pushed by hand: on/off into whichever of its three detents it's
+    // nearest; proportional as far as it's pushed (back to the centre on letting go, with
+    // spring return).
     spec.leverLive = leverLive;
-    spec.onLever = (pos) => {
-      const next: -1 | 0 | 1 = pos > 0.4 ? -1 : pos < -0.4 ? 1 : 0;
-      if (next !== state) {
-        state = next;
+    spec.onLever = (leverPos, done) => {
+      if (proportional()) {
+        setLever(done && springReturn ? 0 : -leverPos);
+        return;
+      }
+      const next = leverPos > 0.4 ? -1 : leverPos < -0.4 ? 1 : 0;
+      if (next !== pos) {
+        pos = next;
         applyState();
       }
     };
@@ -458,68 +498,117 @@ export function createHydValve43(compLayer: HTMLElement, x: number, y: number): 
     applyState();
   }
   function applyState(): void {
-    slide.setAttribute('transform', `translate(${-state * CELL},0)`);
+    slide.setAttribute('transform', `translate(${(-pos * CELL).toFixed(1)},0)`);
     // The left box (P→A) in: the spool pushed right, by the left solenoid.
-    spool.set(-state * SPOOL_SHIFT, {
-      left: actuation === 'solenoid' && state === -1,
-      right: actuation === 'solenoid' && state === 1,
+    spool.set(-pos * SPOOL_SHIFT, {
+      left: actuation === 'solenoid' && pos < -0.005,
+      right: actuation === 'solenoid' && pos > 0.005,
     });
+  }
+  /** A proportional lever moved to `p` (−1 P→A … 1 P→B); the slider follows. */
+  function setLever(p: number): void {
+    pos = Math.max(-1, Math.min(1, p));
+    slider.value = String(Math.round(-pos * 100));
+    applyState();
   }
   draw();
 
+  slider.addEventListener('input', () => setLever(-Number(slider.value) / 100));
+  slider.addEventListener('dblclick', () => setLever(0));
+  const letGo = (): void => {
+    if (springReturn) setLever(0);
+  };
+  slider.addEventListener('change', letGo);
+  slider.addEventListener('pointerup', letGo);
+
   shell.svg.addEventListener('mousedown', (e) => {
-    if (actuation !== 'lever' || appState.mode === Modes.STOP) return;
+    if (actuation !== 'lever' || proportional() || appState.mode === Modes.STOP) return;
     e.stopPropagation();
     const rect = shell.svg.getBoundingClientRect();
     const left = e.clientX - rect.left < rect.width / 2;
     const target = left ? -1 : 1;
-    state = state === target ? 0 : target;
+    pos = pos === target ? 0 : target;
     applyState();
   });
 
   const comp = hydComponentBase(shell, HYD_VALVE_43_TYPE, x, y, svgW, svgH, ports);
   Object.assign(comp, {
-    // The spool's position, for the diagram recorder: when the valve was switched.
+    // The spool's position, for the diagram recorder: when the valve was switched (and, if
+    // proportional, how far).
     probes: (): Probe[] => [
-      { key: 'spool', label: 'Spool (−1 left, 0 centre, 1 right)', unit: 'position', value: state },
+      { key: 'spool', label: 'Spool (−1 left, 0 centre, 1 right)', unit: 'position', value: pos },
     ],
     recompute(): void {
       if (actuation !== 'solenoid') return;
       const l = keyLeft.trim() !== '' && getSignal(keyLeft);
       const r = keyRight.trim() !== '' && getSignal(keyRight);
-      const next: -1 | 0 | 1 = l && !r ? -1 : r && !l ? 1 : 0;
-      if (next !== state) {
-        state = next;
+      const full = proportional() ? solenoidStroke / 100 : 1;
+      const next = l && !r ? -full : r && !l ? full : 0;
+      solTarget = next;
+      // Switching: at once; proportional: it ramps there over the next steps.
+      if (!proportional() && next !== pos) {
+        pos = next;
         applyState();
       }
     },
     hydElements(): HydElement[] {
-      const k = orificeKFromRating(qNom, VALVE_RATING_DP);
-      lastElements = cellElements(state === -1 ? 'parallel' : state === 1 ? 'cross' : center, k);
+      const open = Math.abs(pos);
+      const k = orificeKFromRating(qNom, VALVE_RATING_DP) * (proportional() ? open : 1);
+      lastElements =
+        open < 0.005
+          ? cellElements(center, orificeKFromRating(qNom, VALVE_RATING_DP))
+          : cellElements(pos < 0 ? 'parallel' : 'cross', k);
       return lastElements;
     },
-    step(_dt: number, ctx: SimStepContext): void {
-      shell.setInfo(valveInfo(ctx, lastElements));
-      paintValve(ctx, cells, state + 1, lastElements, leads);
+    step(dt: number, ctx: SimStepContext): void {
+      if (actuation === 'solenoid' && proportional() && pos !== solTarget) {
+        // A proportional solenoid's spool: across its whole stroke in about 0.2 s.
+        const d = solTarget - pos;
+        pos += Math.sign(d) * Math.min(Math.abs(d), dt * 5);
+        applyState();
+      }
+      const lines = valveInfo(ctx, lastElements);
+      const pct = Math.round(Math.abs(pos) * 100);
+      if (proportional() && pct > 0) lines.unshift(`${pos < 0 ? 'P→A' : 'P→B'} open ${pct} %`);
+      shell.setInfo(lines);
+      paintValve(ctx, cells, pos < -0.005 ? 0 : pos > 0.005 ? 2 : 1, lastElements, leads);
     },
-    snapshot: () => ({ ...nameSnapshot(shell), keyLeft, keyRight, center, actuation, qNom }),
+    snapshot: () => ({
+      ...nameSnapshot(shell),
+      keyLeft,
+      keyRight,
+      center,
+      actuation,
+      operation,
+      solenoidStroke,
+      springReturn,
+      qNom,
+    }),
     restore(data: Record<string, unknown>): void {
       restoreName(shell, data);
       if (typeof data.keyLeft === 'string') keyLeft = data.keyLeft;
       if (typeof data.keyRight === 'string') keyRight = data.keyRight;
       if (CENTER_OPTIONS.some((o) => o.value === data.center)) center = data.center as CellKind;
       if (data.actuation === 'solenoid' || data.actuation === 'lever') actuation = data.actuation;
+      if (data.operation === 'onoff' || data.operation === 'proportional') {
+        operation = data.operation;
+      }
+      solenoidStroke = readNum(data, 'solenoidStroke', solenoidStroke, 1, 100);
+      if (typeof data.springReturn === 'boolean') springReturn = data.springReturn;
       qNom = readNum(data, 'qNom', qNom, 0.1, 2000);
+      if (!proportional()) pos = Math.round(pos);
       draw();
     },
     reset(): void {
-      state = 0;
+      pos = 0;
+      solTarget = 0;
+      slider.value = '0';
       applyState();
       shell.setInfo([]);
       clearFlow([...allCellEls(cells), ...Object.values(leads).flat()]);
     },
   });
-  attachCutaway(comp, shell.g, spool.part, symbolArtIn(shell.g));
+  attachCutaway(comp, shell.g, spool.part, () => [...symbolArtIn(shell.g)]);
   return comp;
 }
 
