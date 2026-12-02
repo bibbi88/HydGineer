@@ -154,6 +154,23 @@ keep clear of the other wires, symbols and readouts. Cylinders mark the sensors 
 (a0, a1...) at the rod, lit while on during a run. Pictures can be pasted, dropped or chosen onto
 the canvas, and a run can be recorded as a video (the record button while simulating).
 
+## The Flatpak repository (maintainers)
+
+The Pages deploy builds a signed Flatpak repository into the site (`.github/flatpak-repo.sh`),
+importing each new Linux build once the desktop apps are built. It signs with a GPG key kept as
+the repository secret `FLATPAK_GPG_PRIVATE_KEY`; without it the repository stays as it was. To
+make the key (once, on your own computer):
+
+```bash
+export GNUPGHOME=$(mktemp -d)
+gpg --batch --passphrase '' --quick-gen-key "HydGineer Flatpak repository" ed25519 sign never
+gpg --armor --export-secret-keys   # paste the whole output into the secret
+```
+
+then GitHub → the repository → Settings → Secrets and variables → Actions → New repository
+secret, name `FLATPAK_GPG_PRIVATE_KEY`. Keep a copy of the key somewhere safe: a different key
+later means everyone has to add the repository again.
+
 ## Running HydGineer
 
 There are four ways to run the app, from simplest to most involved.
@@ -187,11 +204,22 @@ like any desktop program, and greets you with recent files and the examples.
   make it executable (`chmod +x HydGineer.AppImage`, or Properties → Allow executing) and run
   it - one file, nothing to install. Like the Windows app it **updates itself**. Ubuntu 24.04
   and later need the FUSE library once: `sudo apt install libfuse2t64`.
-- **Linux, Flatpak:** download the
+- **Linux, Flatpak, updating itself:** install from HydGineer's own Flatpak repository, on
+  the project's GitHub Pages site:
+
+  ```bash
+  flatpak install --user https://bibbi88.github.io/HydGineer/hydgineer.flatpakref
+  ```
+
+  (or open that link in GNOME Software or KDE Discover). From then on `flatpak update`, and the
+  software centre's automatic updates, bring each new build from `main`. The repository is
+  signed; the Freedesktop runtime HydGineer needs comes from Flathub.
+
+- **Linux, Flatpak, single file:** download the
   [Flatpak](https://github.com/bibbi88/HydGineer/releases/latest/download/HydGineer.flatpak),
   then `flatpak install --user HydGineer.flatpak` and start HydGineer from the app menu (or
-  `flatpak run io.github.bibbi88.HydGineer`). The Freedesktop runtime it needs is fetched from
-  Flathub on install.
+  `flatpak run io.github.bibbi88.HydGineer`). Installed this way it doesn't update; install
+  from the repository above for that.
 
 **Internet use.** HydGineer doesn't use the internet - the web app loads nothing from
 anywhere once open, and your circuits never leave your device. The one exception is the update

@@ -1,10 +1,18 @@
 # Builds the app and publishes it to GitHub Pages on every push to main.
 # The build is a single self-contained dist/index.html (vite-plugin-singlefile), so no base
 # path configuration is needed for the https://<user>.github.io/<repo>/ URL.
+#
+# The site also carries HydGineer's own Flatpak repository (flatpak/, see .github/flatpak-repo.sh):
+# rebuilt again once the desktop apps are built (workflow_run), so each new Linux build reaches
+# `flatpak update`.
 name: Deploy to GitHub Pages
 
 on:
   push:
+    branches: [main]
+  workflow_run:
+    workflows: [Desktop apps]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -19,6 +27,8 @@ concurrency:
 
 jobs:
   build:
+    # After the desktop apps: only when they were built.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,6 +38,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Flatpak repository
+        env:
+          FLATPAK_GPG_PRIVATE_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q flatpak ostree
+          owner="${GITHUB_REPOSITORY%%/*}"
+          .github/flatpak-repo.sh dist "https://${owner,,}.github.io/${GITHUB_REPOSITORY#*/}" \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/HydGineer.flatpak"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
