@@ -37,20 +37,37 @@ if curl -fsS -o /dev/null "$site_url/flatpak/repo/config"; then
   done
 fi
 
-if [ -z "${FLATPAK_GPG_PRIVATE_KEY:-}" ]; then
-  echo "No FLATPAK_GPG_PRIVATE_KEY: the live repository is kept as it is, nothing new is added."
-  # The site's own copies of the ref files (the repository's address lives in them).
+# Nothing new can be signed: the live repository stays as it is (and so do its ref files, the
+# repository's address living in them).
+keep_live() {
+  echo "::warning::Flatpak repository not updated: $1"
   for f in hydgineer.flatpakref hydgineer.flatpakrepo; do
-    [ -f "$out/$f" ] && cp "$out/$f" "$site_dir/$f"
+    if [ -f "$out/$f" ]; then cp "$out/$f" "$site_dir/$f"; fi
   done
   exit 0
+}
+
+if [ -z "${FLATPAK_GPG_PRIVATE_KEY:-}" ]; then
+  keep_live "no FLATPAK_GPG_PRIVATE_KEY secret"
 fi
 
-# 2. The signing key.
+# 2. The signing key. What's wrong with it, if anything, said without showing it.
 export GNUPGHOME="$work/gnupg"
 mkdir -m 700 "$GNUPGHOME"
-printf '%s\n' "$FLATPAK_GPG_PRIVATE_KEY" | gpg --batch --quiet --import
+first=$(printf '%s\n' "$FLATPAK_GPG_PRIVATE_KEY" | sed -n '/[^[:space:]]/{p;q}' | tr -d '\r')
+case "$first" in
+  "-----BEGIN PGP PRIVATE KEY BLOCK-----") ;;
+  "-----BEGIN PGP PUBLIC KEY BLOCK-----")
+    keep_live "FLATPAK_GPG_PRIVATE_KEY holds a public key - it needs the private one (gpg --armor --export-secret-keys)" ;;
+  *)
+    keep_live "FLATPAK_GPG_PRIVATE_KEY doesn't start with -----BEGIN PGP PRIVATE KEY BLOCK----- (it has $(printf '%s\n' "$FLATPAK_GPG_PRIVATE_KEY" | wc -l) lines)" ;;
+esac
+if ! printf '%s\n' "$FLATPAK_GPG_PRIVATE_KEY" | tr -d '\r' | gpg --batch --quiet --import; then
+  keep_live "gpg couldn't read the key in FLATPAK_GPG_PRIVATE_KEY (incomplete, or protected by a passphrase?)"
+fi
 key_id=$(gpg --batch --list-secret-keys --with-colons | awk -F: '/^sec/ { print $5; exit }')
+[ -n "$key_id" ] || keep_live "no secret key in FLATPAK_GPG_PRIVATE_KEY"
+
 gpg_key_b64=$(gpg --batch --export "$key_id" | base64 -w0)
 sign=(--gpg-sign="$key_id" --gpg-homedir="$GNUPGHOME")
 
