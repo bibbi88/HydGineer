@@ -220,6 +220,12 @@ function paintValve(
   }
 }
 
+/** ISO 1219's mark of a proportional (continuously positioning) valve: a line along the boxes
+ * above them and one below, from `x0` to `x1`. */
+function drawProportionalLines(g: SVGElement, x0: number, x1: number): void {
+  for (const y of [BODY_Y - 5, BODY_Y + CELL + 5]) line(g, x0, y, x1, y, { 'stroke-width': 1.5 });
+}
+
 /** ISO single-winding solenoid on the end face at `edgeX`, its name above it. */
 function drawSolenoid(g: SVGElement, edgeX: number, dir: 1 | -1, name: string): void {
   const w = 22;
@@ -253,7 +259,7 @@ function drawSpring(g: SVGElement, edgeX: number, dir: 1 | -1, y = BODY_Y + 31):
 }
 
 /** Hand lever with detent: a lever arm off the end face plus a notched detent rod. */
-function drawLever(g: SVGElement, edgeX: number, dir: 1 | -1): void {
+function drawLever(g: SVGElement, edgeX: number, dir: 1 | -1, detent = true): void {
   line(g, edgeX, BODY_Y + 12, edgeX + dir * 10, BODY_Y + 12);
   line(g, edgeX + dir * 10, BODY_Y + 12, edgeX + dir * 22, BODY_Y - 2);
   g.appendChild(
@@ -264,6 +270,7 @@ function drawLever(g: SVGElement, edgeX: number, dir: 1 | -1): void {
       fill: INK,
     }),
   );
+  if (!detent) return;
   // Detent: a rod with notches.
   line(g, edgeX, BODY_Y + 30, edgeX + dir * 22, BODY_Y + 30, { 'stroke-width': 1.5 });
   for (const off of [7, 15]) {
@@ -467,13 +474,15 @@ export function createHydValve43(compLayer: HTMLElement, x: number, y: number): 
       drawSpring(slide, 60, -1);
       drawSpring(slide, 180, 1);
     } else {
-      drawLever(slide, 60, -1);
-      // A proportional lever with spring return has its centring springs too.
+      // A proportional lever has no detents; with spring return, its centring springs.
+      drawLever(slide, 60, -1, !proportional());
       if (proportional() && springReturn) {
-        drawSpring(slide, 60, -1, BODY_Y + 36);
+        drawSpring(slide, 60, -1);
         drawSpring(slide, 180, 1);
       }
     }
+    // Proportional: the two lines along the boxes.
+    if (proportional()) drawProportionalLines(slide, 60, 180);
     slider.style.display = actuation === 'lever' && proportional() ? '' : 'none';
     const sol = actuation === 'solenoid';
     const spec = fourWaySpec(sol ? 'solenoid' : 'lever', sol ? 'solenoid' : 'none', true, true);
@@ -1934,6 +1943,8 @@ export function createHydValveLS(compLayer: HTMLElement, x: number, y: number): 
       drawLSCell(slide, LS_MID_X, 'closed'),
       drawLSCell(slide, LS_MID_X + LS_CELL, 'cross'),
     ];
+    // A proportional valve: the two lines along the boxes (ISO 1219).
+    drawProportionalLines(slide, left, right);
     if (actuation === 'solenoid') {
       drawSolenoid(slide, left, -1, keyLeft);
       drawSolenoid(slide, right, 1, keyRight);
