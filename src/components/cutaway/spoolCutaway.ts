@@ -86,6 +86,10 @@ export interface SpoolSpec {
   dx?: number;
   /** More passages, each holding a port's oil (the load-sensing valve's LS line). */
   extra?: Array<{ port: string; pts: Array<[number, number]> }>;
+  /** The load-sensing valve's LS circuit: drillings from the A and B grooves into a shuttle
+   * chamber between them, whose ball lets the higher of the two through to the LS gallery -
+   * round the end of the bore (behind the section) to the LS port, at `lsPortX` below. */
+  ls?: { portX: number };
 }
 
 export interface SpoolCutaway extends CutawayPart {
@@ -96,6 +100,12 @@ export interface SpoolCutaway extends CutawayPart {
   /** Rebuilds the spool's lands (a centre changed). */
   setLands(lands: SpoolLand[], tandem?: boolean): void;
 }
+
+/** With an LS circuit: the body's top, and the height the A and B drillings cross at. */
+const LS_TOP = 25;
+const LS_DRILL_Y = 35;
+/** The LS shuttle's bore, between the A and B drillings. */
+const LS_SHUTTLE_Y = 29;
 
 /** Spool travel speed: its whole shift in about 0.12 s. */
 const SHIFT_SPEED = 150;
@@ -126,7 +136,7 @@ export function drawSpoolCutaway(spec: SpoolSpec): SpoolCutaway {
 
   // Pipes from the ports to the body's faces.
   const pipes = spec.ports.map((p) => {
-    const face = p.y < CY ? 30 : 90;
+    const face = p.y < CY ? (spec.ls ? LS_TOP : 30) : 90;
     return {
       port: p.port,
       ...pipe(g, [
@@ -138,18 +148,68 @@ export function drawSpoolCutaway(spec: SpoolSpec): SpoolCutaway {
   if (spec.dx) g.setAttribute('transform', `translate(${spec.dx} 0)`);
 
   // The body and end caps, the bore through them (oil drawn into it below).
-  rect(g, BODY_L, 30, BODY_R - BODY_L, 60, METAL, metal);
+  // With an LS circuit the body is taller on top: room for its shuttle between the A and B
+  // drillings, which run up into it.
+  const bodyTop = spec.ls ? LS_TOP : 30;
+  rect(g, BODY_L, bodyTop, BODY_R - BODY_L, 90 - bodyTop, METAL, metal);
   rect(g, CAP_L, 38, BODY_L - CAP_L, 44, METAL_DARK, metal);
   rect(g, BODY_R, 38, CAP_R - BODY_R, 44, METAL_DARK, metal);
   rect(g, BORE_L, CY - BORE_R, BORE_R_X - BORE_L, 2 * BORE_R, OIL_IDLE, metal);
 
   for (const e of spec.extra ?? []) pipes.push({ port: e.port, ...pipe(g, e.pts, 3) });
 
+  // The LS circuit's gallery (see SpoolSpec.ls): the body built out below to carry it to the LS
+  // port; drawn before the drillings, being behind the section.
+  let lsShuttle: { chamber: SVGRectElement; ball: SVGCircleElement } | null = null;
+  const lsPickups: Array<{ port: string; core: SVGPolylineElement }> = [];
+  let lsGallery: SVGPolylineElement | null = null;
+  if (spec.ls) {
+    const lx = spec.ls.portX;
+    rect(g, lx - 8, 88, BODY_R + 12 - (lx - 8), 9, METAL, metal);
+    pipes.push({
+      port: 'LS',
+      ...pipe(
+        g,
+        [
+          [lx, 100],
+          [lx, 97],
+        ],
+        3,
+      ),
+    });
+    const gal = pipe(
+      g,
+      [
+        [120, 37],
+        [120, 40],
+        [BODY_R + 6, 40],
+        [BODY_R + 6, 93],
+        [lx, 93],
+        [lx, 97],
+      ],
+      3,
+    );
+    gal.wall.setAttribute('stroke-dasharray', '3 2');
+    gal.wall.setAttribute('opacity', '0.6');
+    gal.core.setAttribute('opacity', '0.85');
+    lsGallery = gal.core;
+  }
+
   // Drillings (drawn over the body, under the grooves), then the grooves.
   // Those behind the section first, so the ones in it are drawn over them.
-  const ordered = [...spec.grooves].sort(
-    (a, b) => Number(Boolean(b.behind)) - Number(Boolean(a.behind)),
-  );
+  const liftTop = (gr: SpoolGroove): SpoolGroove =>
+    spec.ls && gr.drill[0]![1] < CY
+      ? {
+          ...gr,
+          drill: gr.drill.map(([x, y]) => [
+            x,
+            y === 30 ? LS_TOP : y === DRILL_TOP ? LS_DRILL_Y : y,
+          ]),
+        }
+      : gr;
+  const ordered = [...spec.grooves]
+    .map(liftTop)
+    .sort((a, b) => Number(Boolean(b.behind)) - Number(Boolean(a.behind)));
   const drills = ordered.map((gr) => {
     const d = pipe(g, [
       ...gr.drill,
@@ -166,6 +226,31 @@ export function drawSpoolCutaway(spec: SpoolSpec): SpoolCutaway {
     ...gr,
     el: rect(g, gr.x - GROOVE_W / 2, CY - GROOVE_R, GROOVE_W, 2 * GROOVE_R, OIL_IDLE, metal),
   }));
+
+  // The LS shuttle, in the section: a short bore joining the A and B drillings, its ball pushed
+  // onto the lower pressure's side, the LS line leaving its middle downwards.
+  if (spec.ls) {
+    const stub = pipe(
+      g,
+      [
+        [120, LS_SHUTTLE_Y],
+        [120, 37],
+      ],
+      2.5,
+    );
+    lsPickups.push({ port: 'LS', core: stub.core });
+    lsShuttle = {
+      chamber: rect(g, 110, LS_SHUTTLE_Y - 3, 20, 6, OIL_IDLE, metal),
+      ball: createSvgEl('circle', {
+        cx: 120,
+        cy: LS_SHUTTLE_Y,
+        r: 2.6,
+        fill: CHROME,
+        ...metal,
+      }) as SVGCircleElement,
+    };
+    g.appendChild(lsShuttle.ball);
+  }
 
   // The spaces between the lands: oil, recoloured as the spool moves.
   const spaceLayer = createSvgEl('g') as SVGGElement;
@@ -474,6 +559,18 @@ export function drawSpoolCutaway(spec: SpoolSpec): SpoolCutaway {
       placeRect(r, sp[0], sp[1] - sp[0]);
       fill(r, spaceOil[i]!.color);
     });
+    // The LS circuit: each pick-up its work port's oil, the shuttle's ball pushed away from the
+    // higher pressure, the chamber and gallery the LS line's oil.
+    if (lsShuttle && lsGallery) {
+      for (const pk of lsPickups) setAttrIfChanged(pk.core, 'stroke', portOil(pk.port).color);
+      const ls = portOil('LS').color;
+      fill(lsShuttle.chamber, ls);
+      setAttrIfChanged(lsGallery, 'stroke', ls);
+      const pA = lastCtx?.pressureAt('A') ?? 0;
+      const pB = lastCtx?.pressureAt('B') ?? 0;
+      const bx = Math.abs(pA - pB) < 0.5 ? 120 : pA > pB ? 126 : 114;
+      setAttrIfChanged(lsShuttle.ball, 'cx', String(bx));
+    }
     // Grooves, drillings and pipes: their port's oil.
     for (const gr of grooves) fill(gr.el, oil.get(gr.port)!.color);
     for (const d of [...drills, ...pipes]) {

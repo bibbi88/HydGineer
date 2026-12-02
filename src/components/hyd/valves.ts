@@ -1855,7 +1855,7 @@ export function createHydValveLS(compLayer: HTMLElement, x: number, y: number): 
     drawSpring(slide, right, 1);
     lever.style.display = actuation === 'lever' ? '' : 'none';
     compLabel.textContent = compensated ? 'comp.' : '';
-    // The cutaway: the 4/3 spool, its LS line from the port to the work ports' side.
+    // The cutaway: the 4/3 spool, with its LS circuit.
     const sol = actuation === 'solenoid';
     spool.build({
       ...fourWaySpec(sol ? 'solenoid' : 'lever', sol ? 'solenoid' : 'none', true, true),
@@ -1867,16 +1867,8 @@ export function createHydValveLS(compLayer: HTMLElement, x: number, y: number): 
         lever.value = String(Math.round(pos * 100));
         applyState();
       },
-      extra: [
-        {
-          port: 'LS',
-          pts: [
-            [150, 100],
-            [150, 82],
-            [166, 82],
-          ],
-        },
-      ],
+      // Its LS circuit: the shuttle between the work ports, the gallery to the LS port.
+      ls: { portX: 150 },
     });
     applyState();
   }
