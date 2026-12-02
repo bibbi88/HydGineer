@@ -31,6 +31,7 @@ import {
   createHydThrottle,
   createHydOneWayFlowControl,
   createHydFlowControl,
+  createHydFlowControl3,
   createHydReducing,
   createHydCounterbalance,
   createHydSequence,
@@ -55,6 +56,7 @@ import {
   HYD_THROTTLE_TYPE,
   HYD_ONE_WAY_FC_TYPE,
   HYD_FLOW_CONTROL_TYPE,
+  HYD_FLOW_CONTROL_3_TYPE,
   HYD_REDUCING_TYPE,
 } from './hyd/valves';
 import {
@@ -348,6 +350,15 @@ export const componentRegistry = new Map<string, RegistryEntry>([
     {
       factory: (ctx, x, y) => createHydFlowControl(ctx.compLayer, x, y),
       label: 'Flow control (pressure comp.)',
+      placeable: true,
+      category: ComponentCategory.FLOW,
+    },
+  ],
+  [
+    HYD_FLOW_CONTROL_3_TYPE,
+    {
+      factory: (ctx, x, y) => createHydFlowControl3(ctx.compLayer, x, y),
+      label: 'Flow control, 3-way (pressure comp.)',
       placeable: true,
       category: ComponentCategory.FLOW,
     },

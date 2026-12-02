@@ -9,8 +9,21 @@ import { onRemoved } from './componentLifetime';
 
 export type ComponentView = 'symbol' | 'cutaway';
 
+let forced: ComponentView | null = null;
+
 export function getComponentView(): ComponentView {
-  return getSettings().componentView;
+  return forced ?? getSettings().componentView;
+}
+
+/** Runs `fn` as if the view were `view` - e.g. the library's icons, always drawn as symbols. */
+export function withComponentView<T>(view: ComponentView, fn: () => T): T {
+  const was = forced;
+  forced = view;
+  try {
+    return fn();
+  } finally {
+    forced = was;
+  }
 }
 
 export function setComponentView(view: ComponentView): void {

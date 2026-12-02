@@ -37,6 +37,8 @@ continuation, see `src/sim/hydraulics.ts`):
   maximum pressure once the circuit takes less - for trying a circuit before choosing a pump.
 - **Relief valve**: shut below the cracking pressure, then passes the surplus flow.
 - **Pressure-reducing valve**, **pressure-compensated flow control**, **pilot-operated check**.
+- **3-way pressure-compensated flow control**: the set flow to OUT, the rest of the pump's flow to
+  T through the compensator, the inlet held only its setting above the load.
 - **Cylinders**: force balance p_A·A_A − p_B·A_B = F_load ± friction, speed v = Q/A; end stops.
   The losses can be given as a friction force (N) or as a hydromechanical efficiency ηhm: the
   seals then take (1 − ηhm) of the driving chamber's force, so the rod gives F = p·A·ηhm.

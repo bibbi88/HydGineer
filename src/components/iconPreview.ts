@@ -1,4 +1,5 @@
 import { createComponent, type ComponentFactoryContext } from './registry';
+import { withComponentView } from '../app/componentView';
 
 let hiddenHost: HTMLDivElement | null = null;
 
@@ -24,13 +25,14 @@ function getHiddenHost(): HTMLDivElement {
  */
 export function renderComponentIcon(type: string): SVGSVGElement {
   const ctx: ComponentFactoryContext = { compLayer: getHiddenHost() };
-  const comp = createComponent(type, ctx, 0, 0);
+  // Always the symbol, whichever view the canvas is in (its cutaway is dropped from the icon).
+  const comp = withComponentView('symbol', () => createComponent(type, ctx, 0, 0));
 
   const liveSvg = comp.el.querySelector('svg');
   if (!liveSvg) throw new Error(`Component "${type}" has no svg to preview`);
   const icon = liveSvg.cloneNode(true) as SVGSVGElement;
 
-  for (const el of Array.from(icon.querySelectorAll('text, circle.port'))) el.remove();
+  for (const el of Array.from(icon.querySelectorAll('text, circle.port, .cutaway'))) el.remove();
 
   // getBounds() is in world space relative to the (0,0) placement above; shift back into the
   // svg's own local 0..svgW/0..svgH coordinate space to use as its viewBox.

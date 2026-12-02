@@ -49,7 +49,12 @@ import {
   type HydShell,
 } from './base';
 import { drawPressureSpool } from '../cutaway/pressureSpool';
-import { drawCrossReliefCutaway, drawPilotCheckCutaway, drawShuttleCutaway } from '../cutaway/misc';
+import {
+  drawCrossReliefCutaway,
+  drawFlowControl3Cutaway,
+  drawPilotCheckCutaway,
+  drawShuttleCutaway,
+} from '../cutaway/misc';
 
 export const HYD_VALVE_43_TYPE = 'hydValve43';
 export const HYD_VALVE_42_TYPE = 'hydValve42';
@@ -59,6 +64,7 @@ export const HYD_PILOT_CHECK_TYPE = 'hydPilotCheck';
 export const HYD_THROTTLE_TYPE = 'hydThrottle';
 export const HYD_ONE_WAY_FC_TYPE = 'hydOneWayFlowControl';
 export const HYD_FLOW_CONTROL_TYPE = 'hydFlowControl';
+export const HYD_FLOW_CONTROL_3_TYPE = 'hydFlowControl3';
 export const HYD_REDUCING_TYPE = 'hydReducing';
 export const HYD_COUNTERBALANCE_TYPE = 'hydCounterbalance';
 export const HYD_SEQUENCE_TYPE = 'hydSequence';
@@ -1228,6 +1234,136 @@ export function createHydOneWayFlowControl(
 }
 
 /**
+ * Pressure-compensated 3-way flow control valve: the set flow goes on IN → OUT, whatever the
+ * load pressure; a compensator lets the rest of the inlet flow go to tank (T), holding the inlet
+ * only its setting (a few bar) above the outlet - so a fixed pump works at the load's pressure
+ * plus that, not at its relief valve's, unlike with a 2-way valve. The inlet must take the
+ * whole of the pump's flow (one per pump).
+ */
+export function createHydFlowControl3(compLayer: HTMLElement, x: number, y: number): Component {
+  const svgW = 120;
+  const svgH = 100;
+  const shell = createHydShell(
+    compLayer,
+    HYD_FLOW_CONTROL_3_TYPE,
+    x,
+    y,
+    svgW,
+    svgH,
+    'Flow control valve, 3-way (pressure compensated)',
+    { x: 14, y: 18, w: 92, h: 64 },
+  );
+  const g = shell.g;
+  g.appendChild(
+    createSvgEl('rect', {
+      x: 18,
+      y: 22,
+      width: 84,
+      height: 56,
+      fill: 'none',
+      stroke: INK,
+      'stroke-width': 1,
+      'stroke-dasharray': '6 4',
+    }),
+  );
+  // The controlled path IN (bottom) → OUT (top) through the throttle; the bypass from the inlet
+  // to T through the compensator.
+  const inHalf = [line(g, 40, 90, 40, 46)];
+  const outHalf = [line(g, 40, 46, 40, 10)];
+  drawThrottle(g, 40, 46);
+  adjustArrow(g, 40, 46, 12);
+  const bypass = [path(g, 'M 40 66 H 90 V 90')];
+  // The compensator: a box on the bypass with its flow arrow, spring, and pilot from the outlet.
+  g.appendChild(
+    createSvgEl('rect', {
+      x: 80,
+      y: 38,
+      width: 20,
+      height: 22,
+      fill: '#fff',
+      stroke: INK,
+      'stroke-width': STROKE,
+    }),
+  );
+  arrowLine(g, 90, 58, 90, 40);
+  springH(g, 100, 110, 49, 4);
+  const pilot = [path(g, 'M 40 28 H 90 V 38', { 'stroke-dasharray': '4 3', 'stroke-width': 1.5 })];
+  pilot[0]!.dataset.nodash = '1';
+  line(g, 90, 60, 90, 66);
+  createPortLabel(g, 47, 96, 'IN', { anchor: 'start', fontSize: 10 });
+  createPortLabel(g, 47, 14, 'OUT', { anchor: 'start', fontSize: 10 });
+  createPortLabel(g, 97, 96, 'T', { anchor: 'start', fontSize: 10 });
+  const ports = {
+    IN: createPort(g, 'IN', 40, 90, 'V'),
+    OUT: createPort(g, 'OUT', 40, 10, 'V'),
+    T: createPort(g, 'T', 90, 90, 'V'),
+  };
+  shell.setInfoSide('right');
+  const qText = createSvgEl('text', { x: 50, y: 40, 'font-size': 10 });
+  g.appendChild(qText);
+  let qSet = 10;
+  /** Bar the compensator holds the inlet above the outlet. */
+  let setting = 8;
+  let qNom = 60;
+  function refresh(): void {
+    qText.textContent = `${qSet} L/min`;
+  }
+  refresh();
+  const comp = hydComponentBase(shell, HYD_FLOW_CONTROL_3_TYPE, x, y, svgW, svgH, ports);
+  Object.assign(comp, {
+    hydElements: (): HydElement[] => [
+      { kind: 'flowControl', a: 'IN', b: 'OUT', q: qSet, dpMin: 3 },
+      {
+        kind: 'sequence',
+        a: 'IN',
+        b: 'T',
+        x: 'OUT',
+        set: setting,
+        k: orificeKFromRating(qNom, VALVE_RATING_DP),
+        band: 2,
+        check: false,
+      },
+    ],
+    step(_dt: number, ctx: SimStepContext): void {
+      const q = ctx.elementValue(0);
+      const qT = Math.max(0, ctx.elementValue(1));
+      const lines = throughInfo(ctx, q);
+      if (qT >= 0.005) lines.push(`to T ${fmtFlow(qT)}`);
+      shell.setInfo(lines);
+      paintFlow(inHalf, ctx.pressureAt('IN'), q);
+      paintFlow(outHalf, ctx.pressureAt('OUT'), q);
+      paintFlow(bypass, ctx.pressureAt('IN'), qT);
+      paintFlow(pilot, ctx.pressureAt('OUT'), 0);
+    },
+    snapshot: () => ({ ...nameSnapshot(shell), qSet, setting, qNom }),
+    restore(data: Record<string, unknown>): void {
+      restoreName(shell, data);
+      qSet = readNum(data, 'qSet', qSet, 0, 2000);
+      setting = readNum(data, 'setting', setting, 1, 100);
+      qNom = readNum(data, 'qNom', qNom, 0.5, 2000);
+      refresh();
+    },
+    reset(): void {
+      shell.setInfo([]);
+      clearFlow([...inHalf, ...outHalf, ...bypass, ...pilot]);
+    },
+  });
+  // The cutaway view: the throttle's needle, and the compensator's spool opening the bypass to
+  // T as far as it must to hold the inlet the setting above the outlet.
+  const opening = (): number => Math.min(1, Math.max(0.15, qSet / 25));
+  attachCutaway(
+    comp,
+    g,
+    drawFlowControl3Cutaway(opening, (ctx) => {
+      const qT = ctx.elementValue(1);
+      return qT > FLOW_THRESHOLD ? Math.min(1, 0.3 + qT / Math.max(1, qNom)) : 0;
+    }),
+    [...symbolArtIn(g), qText],
+  );
+  return comp;
+}
+
+/**
  * Pressure-compensated 2-way flow control valve: holds the set flow IN → OUT regardless of load
  * pressure, as long as at least a few bar are available across it. Optional bypass check for
  * free reverse flow.
@@ -1336,9 +1472,12 @@ export function createHydFlowControl(compLayer: HTMLElement, x: number, y: numbe
       outlet: { port: 'OUT', x: 40, y: 10 },
       normallyOpen: true,
       pilot: 'outlet',
+      // The compensator keeps a few bar across the throttle and takes the rest of the drop
+      // itself: the more there is across the valve, the further it closes.
       opening: (ctx) => {
-        const q = ctx.elementValue(0);
-        return q > FLOW_THRESHOLD ? Math.min(1, 0.25 + q / Math.max(1, 4 * qSet)) : 1;
+        if (ctx.elementValue(0) <= FLOW_THRESHOLD) return 1;
+        const drop = ctx.pressureAt('IN') - ctx.pressureAt('OUT');
+        return Math.max(0.08, Math.min(1, Math.sqrt(3 / Math.max(3, drop))));
       },
     }),
     () => symbolArtIn(g),

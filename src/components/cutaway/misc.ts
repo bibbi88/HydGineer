@@ -8,6 +8,7 @@
  * ball pushed onto the lower pressure's seat), pilot-operated check (poppet, and the pilot
  * piston that pushes it open), cross-port relief valves (two poppets).
  */
+import type { SimStepContext } from '../../core/types';
 import { createSvgEl, setAttrIfChanged } from '../shared/svgHelpers';
 import { FLOW_THRESHOLD } from '../../sim/pressureScale';
 import type { CutawayPart } from './attach';
@@ -689,6 +690,122 @@ export function drawSteeringCutaway(turn: () => number, angle: () => number): Cu
       setAttrIfChanged(checkBall, 'cy', pP > 1 ? '143' : '146');
       // The metering unit carries the working side's oil while steering.
       fill(ringOil, t > 0.01 ? oilAt(ctx, 'R') : t < -0.01 ? oilAt(ctx, 'L') : OIL_IDLE);
+    },
+  };
+}
+
+/** 3-way pressure-compensated flow control, 120 × 100: IN at the bottom (40, 90), OUT at the
+ * top (40, 10), T (90, 90). The inlet chamber feeds OUT through the throttle's needle (in as far
+ * as `needle()` 0..1 opens it) and the compensator: a spool pushed by the inlet pressure against
+ * its spring and the outlet's, uncovering the bypass to T as far as `bypass(ctx)` 0..1. */
+export function drawFlowControl3Cutaway(
+  needle: () => number,
+  bypass: (ctx: SimStepContext) => number,
+): CutawayPart {
+  const g = cutGroup();
+  const pIn = tube(g, 40, 90, 40, 78);
+  const pOut = tube(g, 40, 10, 40, 22);
+  const pT = tube(g, 90, 90, 90, 78);
+  rect(g, 14, 22, 92, 56, METAL, metal);
+  const outPass = rect(g, 37, 22, 6, 21, OIL_IDLE);
+  const inPass = passage(g, 'IN', [
+    [40, 78],
+    [40, 58],
+  ]);
+  const chamber = rect(g, 32, 43, 16, 15, OIL_IDLE, metal);
+  const toComp = passage(g, 'IN', [
+    [48, 50],
+    [84, 50],
+    [84, 53],
+  ]);
+  const pilotIn = passage(
+    g,
+    'IN',
+    [
+      [46, 58],
+      [46, 62],
+      [59, 62],
+    ],
+    3,
+  );
+  const tPass = passage(g, 'T', [
+    [70, 71],
+    [70, 75],
+    [90, 75],
+    [90, 78],
+  ]);
+  const pilotOut = passage(
+    g,
+    'OUT',
+    [
+      [40, 30],
+      [100, 30],
+      [100, 57],
+    ],
+    3,
+  );
+  // The compensator's bore and its grooves: T's, and the inlet's.
+  rect(g, 58, 56, 46, 12, OIL_IDLE, metal);
+  const grooveT = rect(g, 66, 52, 8, 20, OIL_IDLE, metal);
+  const grooveIn = rect(g, 79, 52, 10, 20, OIL_IDLE, metal);
+  const pilotOil = rect(g, 58, 56.5, 0, 11, OIL_IDLE);
+  const neckOil = rect(g, 0, 56.5, 0, 11, OIL_IDLE);
+  const springOil = rect(g, 0, 56.5, 0, 11, OIL_IDLE);
+  const spring = polyline(g);
+  const steel = { fill: CHROME, ...metal };
+  const core = createSvgEl('rect', { y: 60, height: 4, ...steel }) as SVGRectElement;
+  const pilotLand = createSvgEl('rect', {
+    y: 56,
+    width: 4,
+    height: 12,
+    ...steel,
+  }) as SVGRectElement;
+  const land = createSvgEl('rect', { y: 56, width: 10, height: 12, ...steel }) as SVGRectElement;
+  g.append(core, pilotLand, land);
+  // The throttle's needle, screwed in from the left across the throat.
+  const needleG = createSvgEl('g') as SVGGElement;
+  needleG.append(
+    createSvgEl('polygon', { points: '0,43 -8,39 -8,47', ...steel }),
+    createSvgEl('rect', { x: -24, y: 39, width: 16, height: 8, ...steel }),
+    createSvgEl('rect', { x: -30, y: 36, width: 6, height: 14, fill: METAL_DARK, ...metal }),
+  );
+  g.appendChild(needleG);
+  let shift = 0;
+  return {
+    el: g,
+    update(dt, ctx) {
+      const tip = 43 - 8 * Math.max(0, Math.min(1, needle()));
+      setAttrIfChanged(needleG, 'transform', `translate(${tip.toFixed(2)} 0)`);
+      const open = ctx ? Math.max(0, Math.min(1, bypass(ctx))) : 0;
+      shift = ctx ? ease(shift, open * 10, dt, 80) : 0;
+      const s = shift;
+      const landL = 79 + s;
+      const pilotL = 60 + s;
+      placeRect(pilotLand, pilotL, 4);
+      placeRect(land, landL, 10);
+      placeRect(core, pilotL, landL - pilotL);
+      placeRect(pilotOil, 58, pilotL - 58);
+      placeRect(neckOil, pilotL + 4, landL - pilotL - 4);
+      placeRect(springOil, landL + 10, 104 - landL - 10);
+      setAttrIfChanged(spring, 'points', springZigzag(landL + 10, 103, 62, 4));
+      const a = oilAt(ctx, 'IN');
+      const b = oilAt(ctx, 'OUT');
+      const t = oilAt(ctx, 'T');
+      pIn.set(a);
+      inPass.set(a);
+      fill(chamber, a);
+      toComp.set(a);
+      pilotIn.set(a);
+      fill(grooveIn, a);
+      fill(pilotOil, a);
+      pOut.set(b);
+      fill(outPass, b);
+      pilotOut.set(b);
+      fill(springOil, b);
+      pT.set(t);
+      tPass.set(t);
+      fill(grooveT, t);
+      fill(neckOil, open > 0.02 ? a : t);
     },
   };
 }

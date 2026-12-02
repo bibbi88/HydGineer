@@ -38,6 +38,7 @@ import {
   HYD_THROTTLE_TYPE,
   HYD_ONE_WAY_FC_TYPE,
   HYD_FLOW_CONTROL_TYPE,
+  HYD_FLOW_CONTROL_3_TYPE,
   HYD_REDUCING_TYPE,
   HYD_COUNTERBALANCE_TYPE,
   HYD_SEQUENCE_TYPE,
@@ -904,6 +905,33 @@ const INSPECTOR_FIELDS: Record<string, InspectorField[]> = {
     { kind: 'actuatorMode', label: 'Valve type', options: swapFamilyOf(HYD_FLOW_CONTROL_TYPE) },
     { kind: 'number', key: 'qSet', label: 'Set flow (L/min)', min: 0, max: 2000, step: 0.5 },
     { kind: 'checkbox', key: 'bypass', label: 'Bypass check valve (free OUT→IN)' },
+  ],
+  [HYD_FLOW_CONTROL_3_TYPE]: [
+    { kind: 'number', key: 'qSet', label: 'Set flow to OUT (L/min)', min: 0, max: 2000, step: 0.5 },
+    {
+      kind: 'number',
+      key: 'setting',
+      label: 'Compensator: inlet held above OUT (bar)',
+      min: 1,
+      max: 100,
+      step: 1,
+    },
+    {
+      kind: 'number',
+      key: 'qNom',
+      label: 'Bypass size (L/min to T at Δp 5 bar)',
+      min: 0.5,
+      max: 2000,
+      step: 1,
+    },
+    {
+      kind: 'note',
+      text: () =>
+        '3-way: the set flow goes on to OUT whatever the load; the compensator lets the rest of ' +
+        "the pump's flow go to T, holding the inlet only its setting above the outlet - so the " +
+        'pump works at the load pressure plus that, not at the relief valve setting. Put it ' +
+        'first after the pump: its inlet takes the whole flow.',
+    },
   ],
   [HYD_SPOOL_DIVIDER_TYPE]: [
     { kind: 'actuatorMode', label: 'Divider type', options: swapFamilyOf(HYD_SPOOL_DIVIDER_TYPE) },
