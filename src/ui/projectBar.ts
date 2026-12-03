@@ -4,7 +4,9 @@ import { openExportDialog } from './exportDialog';
 import { openExportManyDialog } from './exportManyDialog';
 import { iconButton } from './iconButton';
 import { EXAMPLES } from '../persistence/examples';
-import { loadProject } from '../persistence/project';
+import { loadProject, serializeProject } from '../persistence/project';
+import { circuitLink } from '../app/startLink';
+import { showToast } from './toast';
 import { zoomToFit } from '../interaction/zoomToFit';
 import { appState } from '../app/AppState';
 import { canEdit } from '../app/modes';
@@ -126,7 +128,39 @@ export function renderProjectBar(
           : 'Export several circuits…',
       onClick: () => openExportManyDialog(connLayer, frameLayer),
     },
+    {
+      label: 'Copy link to this circuit',
+      onClick: () => void copyCircuitLink(false),
+    },
+    {
+      label: 'Copy presentation link (PowerPoint, web pages)',
+      onClick: () => void copyCircuitLink(true),
+    },
   ]);
+
+  /** A link that opens this circuit as it is now - the whole circuit rides in the link, so
+   * nothing has to be uploaded anywhere (app/startLink.ts). The presentation link shows only the
+   * canvas and the simulation controls, for a PowerPoint web-viewer add-in or an iframe. */
+  async function copyCircuitLink(present: boolean): Promise<void> {
+    let link: string;
+    try {
+      link = await circuitLink(serializeProject(projectName || 'project'), { present });
+    } catch (err) {
+      window.alert(`Couldn't make a link (${err instanceof Error ? err.message : String(err)}).`);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(link);
+      showToast(
+        present
+          ? 'Presentation link copied - in PowerPoint: paste it into a Web Viewer 2.0 add-in'
+          : 'Link copied',
+      );
+    } catch {
+      // No clipboard (an older browser, or not allowed): shown for copying by hand.
+      window.prompt('Copy this link:', link);
+    }
+  }
 
   /** Opens example `index` (from the menu or the start screen). */
   function openExample(index: number): void {

@@ -165,11 +165,21 @@ function rescueUnreadable(doc: ProjectDocument, err: unknown): void {
   );
 }
 
+let keepInBrowser = true;
+
+/** Stops keeping the open circuits in this browser - for the presentation view of a link
+ * (app/startLink.ts), so a slide never replaces the circuits someone has open in their own
+ * HydGineer tab. */
+export function stopKeepingDocuments(): void {
+  keepInBrowser = false;
+}
+
 function store(): void {
   if (saveTimer) {
     clearTimeout(saveTimer);
     saveTimer = null;
   }
+  if (!keepInBrowser) return;
   // Not before the documents are set up: an early change mustn't overwrite the ones being read
   // back from the browser with an empty list.
   if (!deps) return;

@@ -19,7 +19,7 @@ import { renderTopbar } from './ui/topbar';
 import { showRestoreBanner } from './ui/restoreBanner';
 import { openTermsDialog, termsNeedAgreement } from './ui/termsDialog';
 import { readAutosave, clearAutosave } from './persistence/autosave';
-import { loadProject } from './persistence/project';
+import { loadProject, serializeProject } from './persistence/project';
 import { initHistory, pushHistory, resetHistory } from './history/historyStore';
 import { renderInspector } from './ui/inspector';
 import { initPageFrame } from './ui/pageFrame';
@@ -40,6 +40,15 @@ import { onSettingsChange } from './app/settings';
 import { renderDocumentTabs } from './ui/documentTabs';
 import { initPanelResize } from './ui/panelResize';
 import { initPictures } from './interaction/pictures';
+import { Modes } from './app/modes';
+import { zoomToFit } from './interaction/zoomToFit';
+import { circuitLink, fetchStartCircuit, parseStartLink, type StartLink } from './app/startLink';
+import {
+  activeDocumentId,
+  isDocumentEmpty,
+  newDocument,
+  stopKeepingDocuments,
+} from './app/documents';
 
 const workspaceQuery = document.querySelector<HTMLElement>('.workspace');
 const viewportQuery = document.getElementById('viewport');
@@ -94,7 +103,15 @@ initWireSplitting(compLayer, viewport, workspaceEl);
 // The browser's own "leave this page?" warning. Not in the desktop app, which asks about unsaved
 // circuits itself when its window is closed (and where this would silently block closing).
 // The desktop app asks Save / Don't save itself on closing (desktop/main.cjs).
-if (!desktopBridge()) initConfirmBeforeUnload();
+// A link can open the app with a circuit on the canvas, and in a presentation view for slides
+// (app/startLink.ts). The presentation view keeps nothing in the browser and asks nothing on
+// leaving: it's shown, not worked in.
+const startLink: StartLink = parseStartLink(location.search, location.hash);
+if (startLink.present) {
+  document.body.classList.add('present');
+  stopKeepingDocuments();
+}
+if (!desktopBridge() && !startLink.present) initConfirmBeforeUnload();
 
 const factoryCtx: ComponentFactoryContext = { compLayer };
 initHistory(factoryCtx, viewport);
@@ -160,7 +177,8 @@ onSettingsChange(refreshTabs);
 // start screen, as desktop programs do - its circuits are files.
 const isDesktop = desktopBridge() !== null;
 async function restoreDocuments(): Promise<void> {
-  const stored = isDesktop ? null : await readStoredDocuments().catch(() => null);
+  const fresh = isDesktop || startLink.present;
+  const stored = fresh ? null : await readStoredDocuments().catch(() => null);
   const restored = initDocuments(
     {
       ctx: factoryCtx,
@@ -168,9 +186,9 @@ async function restoreDocuments(): Promise<void> {
       getName: () => projectBar.getName(),
       setName: (name) => projectBar.setName(name),
     },
-    { fresh: isDesktop, stored },
+    { fresh, stored },
   );
-  const autosaved = isDesktop ? null : readAutosave();
+  const autosaved = fresh ? null : readAutosave();
   if (restored) {
     clearAutosave();
   } else if (autosaved) {
@@ -188,12 +206,66 @@ async function restoreDocuments(): Promise<void> {
 
   // The desktop app greets with its start screen: new, open, recent files, examples. A project
   // file the app was started with closes it again as it opens (see ui/fileActions.ts).
-  if (isDesktop) projectBar.showStartScreen?.();
+  if (startLink.circuit) await openLinkedCircuit(startLink);
+  else if (isDesktop) projectBar.showStartScreen?.();
 
   // Last, so the terms sit on top of everything else that opens with the app.
   if (termsNeedAgreement()) openTermsDialog({ requireAgreement: true });
 }
 void restoreDocuments();
+
+/** World px kept free right of the drawing for the readouts shown while simulating. */
+const READOUT_ROOM = 60;
+
+/** Puts the circuit a link asks for on the canvas: in its own tab beside whatever was open, or -
+ * in the presentation view - as the only circuit. */
+async function openLinkedCircuit(link: StartLink): Promise<void> {
+  if (!link.circuit) return;
+  let file;
+  try {
+    file = await fetchStartCircuit(link.circuit);
+  } catch (err) {
+    window.alert(
+      `Couldn't open the circuit in the link (${err instanceof Error ? err.message : String(err)}).`,
+    );
+    return;
+  }
+  if (!link.present && !isDocumentEmpty(activeDocumentId())) {
+    newDocument(file.name, file);
+  } else {
+    resetHistory();
+    loadProject(file, factoryCtx, viewport);
+    projectBar.setName(file.name);
+  }
+  // In a normal tab the link has done its job: a reload shouldn't open the circuit once more.
+  if (!link.present) history.replaceState(null, '', location.pathname);
+  requestAnimationFrame(() => zoomToFit(viewport, workspaceEl, READOUT_ROOM));
+  if (link.run) appState.setMode(Modes.PLAY);
+}
+
+if (startLink.present) {
+  // A slide is shown at many sizes (editing, slide show, another screen): the circuit always fits.
+  let refit: ReturnType<typeof setTimeout> | undefined;
+  window.addEventListener('resize', () => {
+    clearTimeout(refit);
+    refit = setTimeout(() => zoomToFit(viewport, workspaceEl, READOUT_ROOM), 150);
+  });
+  // From the slide into the full app, with the circuit as it is now (edits included).
+  const openFull = document.createElement('a');
+  openFull.className = 'presentOpenFull';
+  openFull.textContent = 'Open ↗';
+  openFull.title = 'Open this circuit in HydGineer, in a new tab';
+  openFull.target = '_blank';
+  openFull.rel = 'noopener';
+  openFull.href = location.pathname;
+  openFull.addEventListener('click', (e) => {
+    e.preventDefault();
+    void circuitLink(serializeProject(projectBar.getName())).then((url) =>
+      window.open(url, '_blank', 'noopener'),
+    );
+  });
+  topbarEl.appendChild(openFull);
+}
 
 // The desktop app (Windows, Linux AppImage) updates itself - only while "Check for updates" is on.
 if (isDesktop) void initUpdates(showUpdateReady);

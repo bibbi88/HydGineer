@@ -3461,3 +3461,38 @@ a.inspectorTipsBtn {
   margin-left: 6px;
   font-size: 14px;
 }
+
+/* ---------- Presentation view (a link with `present`: app/startLink.ts) ----------
+   For a slide or a web page: the canvas and the simulation and view controls only. */
+
+body.present .app {
+  grid-template-columns: 0 1fr 0;
+}
+
+body.present .sidebar,
+body.present .inspectorPanel,
+body.present .tabbar,
+body.present .panelResizer,
+body.present .topbarSection[aria-label='Project'],
+body.present .topbarSection[aria-label='Arrange'],
+body.present .topbarSection[aria-label='Settings'],
+body.present .topbar [aria-label='Undo'],
+body.present .topbar [aria-label='Redo'],
+body.present .topbar [aria-label='Zoom to selection'] {
+  display: none;
+}
+
+.presentOpenFull {
+  margin-left: auto;
+  padding: 0 12px;
+  white-space: nowrap;
+  font-size: 13px;
+  color: inherit;
+  opacity: 0.75;
+  text-decoration: none;
+}
+
+.presentOpenFull:hover {
+  opacity: 1;
+  text-decoration: underline;
+}
