@@ -62,12 +62,27 @@ function load(): Settings {
   }
 }
 
+/** Settings for this page visit only, over the kept ones - e.g. a link that opens the cutaway
+ * view (app/startLink.ts) - never written to the browser. */
+let overrides: Partial<Settings> = {};
+let merged: Settings = settings;
+
 export function getSettings(): Readonly<Settings> {
-  return settings;
+  return merged;
+}
+
+/** Applies `change` for this page visit only, without keeping it in the browser. */
+export function overrideSettings(change: Partial<Settings>): void {
+  overrides = { ...overrides, ...change };
+  merged = { ...settings, ...overrides };
+  for (const cb of listeners) cb();
 }
 
 export function updateSettings(change: Partial<Settings>): void {
   settings = { ...settings, ...change };
+  // A setting chosen now replaces this visit's override of it.
+  for (const key of Object.keys(change) as Array<keyof Settings>) delete overrides[key];
+  merged = { ...settings, ...overrides };
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
   } catch {
@@ -83,6 +98,8 @@ export function onSettingsChange(cb: () => void): void {
 /** Back to the defaults - for tests. */
 export function resetSettings(): void {
   settings = { ...DEFAULTS };
+  overrides = {};
+  merged = settings;
 }
 
 /** Whether pumps and motors use the textbook model (constant ηv) - see Settings.calcModel. */

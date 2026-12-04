@@ -12,6 +12,8 @@
  *   present       presentation view: only the canvas and the simulation/view controls, and
  *                 nothing kept in (or read back from) this browser's open circuits
  *   run           starts the simulation as soon as the circuit is open
+ *   cutaway       shows the parts in section (the cutaway view) - for this visit only, the
+ *                 viewer's own setting is left as it is
  */
 
 import type { ProjectFileV1 } from '../persistence/schema';
@@ -30,6 +32,7 @@ export interface StartLink {
   circuit: StartCircuit | null;
   present: boolean;
   run: boolean;
+  cutaway: boolean;
 }
 
 /** A flag is on when given bare (`present`) or as anything but 0/false/no/off. */
@@ -52,7 +55,13 @@ export function parseStartLink(search: string, hash: string): StartLink {
   else if (example && /^\d+$/.test(example.trim())) {
     circuit = { kind: 'example', index: Number(example) - 1 };
   }
-  return { circuit, present: flag(params, 'present'), run: flag(params, 'run') };
+  return {
+    circuit,
+    present: flag(params, 'present'),
+    run: flag(params, 'run'),
+    // `cutaway`, or `view=cutaway`.
+    cutaway: flag(params, 'cutaway') || params.get('view') === 'cutaway',
+  };
 }
 
 // ---- A circuit carried in the link: JSON, deflated, base64url ----
@@ -109,7 +118,7 @@ export async function fetchStartCircuit(c: StartCircuit): Promise<ProjectFileV1>
 /** A link to `file` itself, on this page's address (or the public app, from the desktop app). */
 export async function circuitLink(
   file: ProjectFileV1,
-  opts: { present?: boolean; run?: boolean } = {},
+  opts: { present?: boolean; run?: boolean; cutaway?: boolean } = {},
   base: string = location.href,
 ): Promise<string> {
   const url = /^https?:/.test(base) ? new URL(base) : new URL(PUBLIC_APP_URL);
@@ -117,6 +126,7 @@ export async function circuitLink(
   const parts = [
     ...(opts.present ? ['present'] : []),
     ...(opts.run ? ['run'] : []),
+    ...(opts.cutaway ? ['cutaway'] : []),
     `circuit=${await encodeCircuit(file)}`,
   ];
   url.hash = parts.join('&');

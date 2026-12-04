@@ -11,7 +11,12 @@ import { EXAMPLES } from '../persistence/examples';
 
 describe('parseStartLink', () => {
   it('reads nothing from a plain address', () => {
-    expect(parseStartLink('', '')).toEqual({ circuit: null, present: false, run: false });
+    expect(parseStartLink('', '')).toEqual({
+      circuit: null,
+      present: false,
+      run: false,
+      cutaway: false,
+    });
   });
 
   it('reads an example (1-based), present and run from the query', () => {
@@ -19,6 +24,7 @@ describe('parseStartLink', () => {
       circuit: { kind: 'example', index: 1 },
       present: true,
       run: true,
+      cutaway: false,
     });
   });
 
@@ -38,7 +44,14 @@ describe('parseStartLink', () => {
       circuit: null,
       present: false,
       run: false,
+      cutaway: false,
     });
+  });
+
+  it('reads the cutaway view, bare or as view=cutaway', () => {
+    expect(parseStartLink('?cutaway', '').cutaway).toBe(true);
+    expect(parseStartLink('', '#view=cutaway').cutaway).toBe(true);
+    expect(parseStartLink('?cutaway=0', '').cutaway).toBe(false);
   });
 });
 
@@ -61,6 +74,18 @@ describe('circuits carried in a link', () => {
     const link = parseStartLink(u.search, u.hash);
     expect(link.present).toBe(true);
     expect(await fetchStartCircuit(link.circuit!)).toEqual(file);
+  });
+
+  it('carries the cutaway view in the link', async () => {
+    const url = await circuitLink(
+      EXAMPLES[0]!.file(),
+      { present: true, cutaway: true },
+      'https://x.org/',
+    );
+    const u = new URL(url);
+    const link = parseStartLink(u.search, u.hash);
+    expect(link.cutaway).toBe(true);
+    expect(link.present).toBe(true);
   });
 
   it('points a link made in the desktop app at the public app', async () => {

@@ -36,7 +36,8 @@ import {
   storeDocumentsNow,
   storeDocumentsSoon,
 } from './app/documents';
-import { onSettingsChange } from './app/settings';
+import { onSettingsChange, overrideSettings } from './app/settings';
+import { getComponentView } from './app/componentView';
 import { renderDocumentTabs } from './ui/documentTabs';
 import { initPanelResize } from './ui/panelResize';
 import { initPictures } from './interaction/pictures';
@@ -111,6 +112,8 @@ if (startLink.present) {
   document.body.classList.add('present');
   stopKeepingDocuments();
 }
+// A link can ask for the cutaway view: for this visit, the viewer's own setting untouched.
+if (startLink.cutaway) overrideSettings({ componentView: 'cutaway' });
 if (!desktopBridge() && !startLink.present) initConfirmBeforeUnload();
 
 const factoryCtx: ComponentFactoryContext = { compLayer };
@@ -260,9 +263,9 @@ if (startLink.present) {
   openFull.href = location.pathname;
   openFull.addEventListener('click', (e) => {
     e.preventDefault();
-    void circuitLink(serializeProject(projectBar.getName())).then((url) =>
-      window.open(url, '_blank', 'noopener'),
-    );
+    void circuitLink(serializeProject(projectBar.getName()), {
+      cutaway: getComponentView() === 'cutaway',
+    }).then((url) => window.open(url, '_blank', 'noopener'));
   });
   topbarEl.appendChild(openFull);
 }
