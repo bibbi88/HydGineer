@@ -6,6 +6,7 @@ import { createHydValve43 } from '../hyd/valves';
 import { createHydCylinderDouble, createHydMotor } from '../hyd/actuators';
 import { createHydPump } from '../hyd/supply';
 import { SPOOL_SHIFT, drawSpoolCutaway, fourWaySpec } from './spoolCutaway';
+import { drawSpoolDividerCutaway } from './misc';
 import { oilColor } from './style';
 
 const layer = (): HTMLElement => document.createElement('div');
@@ -89,5 +90,26 @@ describe('cutaway view', () => {
     expect(gearTeeth(motor)).toBe(0);
     pump.restore({ ...pump.snapshot(), design: 'bent' });
     expect(pump.snapshot()).toMatchObject({ design: 'bent' });
+  });
+
+  it('spool flow divider: the spool moves over the outlet it throttles', () => {
+    let sleeve = -0.4; // the solver's sleeve: − throttles A, + throttles B
+    const cut = drawSpoolDividerCutaway(() => sleeve);
+    // The end lands are the 5 px wide steel rects; the left one meters A's groove (x 27-33).
+    const landXs = (): number[] =>
+      [...cut.el.querySelectorAll<SVGRectElement>('rect[width="5.00"]')].map((r) =>
+        Number(r.getAttribute('x')),
+      );
+    const ctx = ctxWith({ P: 80, A: 15, B: 70 });
+    cut.update(1, ctx);
+    const [left, right] = landXs();
+    // Left land moved right, onto A's groove; the right land clear of B's (67-73).
+    expect(left! + 5).toBeGreaterThan(30);
+    expect(right!).toBeGreaterThan(73);
+    sleeve = 0.4;
+    cut.update(1, ctx);
+    const [left2, right2] = landXs();
+    expect(right2!).toBeLessThan(70);
+    expect(left2! + 5).toBeLessThan(27);
   });
 });

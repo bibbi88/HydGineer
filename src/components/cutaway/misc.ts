@@ -482,78 +482,131 @@ export function drawCrossReliefCutaway(): CutawayPart {
 }
 
 /** Spool flow divider, 100 × 100: P at the bottom (50, 90), A (30, 10) and B (70, 10) on top.
- * P through two metering orifices into the chambers either side of the compensating spool,
- * whose end lands throttle the outlet of the lighter-loaded side (`sleeve()` −0.5..0.5). */
+ *
+ * The inlet feeds a gallery under the bore, and from it two metering orifices (the plates in
+ * the drillings) feed the chambers either side of the spool's centre land. Each chamber's oil
+ * goes on to its outlet past an end land, which closes the outlet's groove as the spool moves
+ * towards it; drillings through the end lands carry each chamber's pressure to the spring chamber
+ * behind it, so the spool settles where both chambers are at the same pressure - the same Δp
+ * across both orifices, the flow split held. The more lightly loaded outlet is throttled:
+ * `sleeve()` (−0.5..0.5) is the simulation's sleeve, + favouring A, so a − sleeve (A throttled)
+ * moves the spool right, its left land over A's groove. */
 export function drawSpoolDividerCutaway(sleeve: () => number): CutawayPart {
   const g = cutGroup();
   const pP = tube(g, 50, 90, 50, 78);
   const pA = tube(g, 30, 10, 30, 22);
   const pB = tube(g, 70, 10, 70, 22);
-  rect(g, 12, 22, 76, 56, METAL, metal);
+  // Body, and its end caps holding the centring springs.
+  rect(g, 8, 22, 84, 56, METAL, metal);
+  rect(g, 4, 30, 8, 22, METAL_DARK, metal);
+  rect(g, 88, 30, 8, 22, METAL_DARK, metal);
+  // Inlet, its gallery, and the two orifice drillings up into the chambers.
   const pIn = passage(g, 'P', [
     [50, 78],
-    [50, 66],
+    [50, 68],
   ]);
-  const pGal = rect(g, 30, 60, 40, 6, OIL_IDLE, metal);
+  const gallery = rect(g, 34, 62, 32, 7, OIL_IDLE, metal);
   const orA = passage(
     g,
     'P',
     [
-      [36, 60],
-      [36, 46],
+      [38, 62],
+      [38, 47],
     ],
-    2,
+    3,
   );
   const orB = passage(
     g,
     'P',
     [
-      [64, 60],
-      [64, 46],
+      [62, 62],
+      [62, 47],
     ],
-    2,
+    3,
   );
+  // The orifice plates: a narrow hole through each drilling.
+  for (const x of [38, 62]) {
+    rect(g, x - 4, 54, 3, 2.5, METAL_DARK);
+    rect(g, x + 1, 54, 3, 2.5, METAL_DARK);
+  }
+  // Outlets: a groove round the bore under each, drilled up to its port.
   const outA = passage(g, 'A', [
     [30, 22],
-    [30, 34],
+    [30, 30],
   ]);
   const outB = passage(g, 'B', [
     [70, 22],
-    [70, 34],
+    [70, 30],
   ]);
-  rect(g, 18, 34, 64, 12, OIL_IDLE, metal);
+  // The bore (spring chambers at its ends), and the outlet grooves round it.
+  rect(g, 10, 34, 80, 12, OIL_IDLE, metal);
+  const grooveA = rect(g, 27, 30, 6, 20, OIL_IDLE, metal);
+  const grooveB = rect(g, 67, 30, 6, 20, OIL_IDLE, metal);
+  const endL = rect(g, 10, 34.5, 0, 11, OIL_IDLE);
   const c1 = rect(g, 0, 34.5, 0, 11, OIL_IDLE);
   const c2 = rect(g, 0, 34.5, 0, 11, OIL_IDLE);
-  const lands = [0, 1, 2].map(() => rect(g, 0, 34, 6, 12, METAL_DARK, metal));
-  const core = rect(g, 0, 38.5, 0, 3, CHROME, metal);
-  g.insertBefore(core, lands[0]!);
+  const endR = rect(g, 0, 34.5, 0, 11, OIL_IDLE);
+  const springL = polyline(g);
+  const springR = polyline(g);
+  // The spool: its core, the end lands (each drilled through to its spring chamber) and the
+  // centre land between the two chambers.
+  const steel = { fill: CHROME, ...metal };
+  const core = createSvgEl('rect', { y: 38.5, height: 3, ...steel }) as SVGRectElement;
+  g.appendChild(core);
+  const lands = [5, 6, 5].map(
+    (w) => createSvgEl('rect', { y: 34, width: w, height: 12, ...steel }) as SVGRectElement,
+  );
+  g.append(...lands);
+  const feedL = createSvgEl('line', { y1: 40, y2: 40, stroke: OIL_IDLE, 'stroke-width': 1.6 });
+  const feedR = createSvgEl('line', { y1: 40, y2: 40, stroke: OIL_IDLE, 'stroke-width': 1.6 });
+  g.append(feedL, feedR);
   let s = 0;
   return {
     el: g,
     update(dt, ctx) {
-      s = ctx ? ease(s, Math.max(-0.5, Math.min(0.5, sleeve())) * 12, dt, 40) : 0;
-      // Lands: left end (throttling A), centre (between the chambers), right end (throttling B).
-      const xs = [20 + s, 47 + s, 74 + s];
-      lands.forEach((l, i) => placeRect(l, xs[i]!, 6));
-      placeRect(core, xs[0]!, xs[2]! + 6 - xs[0]!);
-      placeRect(c1, xs[0]! + 6, xs[1]! - xs[0]! - 6);
-      placeRect(c2, xs[1]! + 6, xs[2]! - xs[1]! - 6);
+      // − sleeve: A throttled, spool to the right (its left land over A's groove).
+      const target = ctx ? Math.max(-6, Math.min(6, -sleeve() * 12)) : 0;
+      s = ctx ? ease(s, target, dt, 40) : 0;
+      const xl = 22 + s;
+      const xc = 47 + s;
+      const xr = 73 + s;
+      placeRect(lands[0]!, xl, 5);
+      placeRect(lands[1]!, xc, 6);
+      placeRect(lands[2]!, xr, 5);
+      placeRect(core, xl, xr + 5 - xl);
+      placeRect(endL, 10, xl - 10);
+      placeRect(c1, xl + 5, xc - xl - 5);
+      placeRect(c2, xc + 6, xr - xc - 6);
+      placeRect(endR, xr + 5, 90 - xr - 5);
+      setAttrIfChanged(springL, 'points', springZigzag(11, xl, 40, 4));
+      setAttrIfChanged(springR, 'points', springZigzag(xr + 5, 89, 40, 4));
+      for (const [ln, a, b] of [
+        [feedL, xl - 1, xl + 6],
+        [feedR, xr - 1, xr + 6],
+      ] as const) {
+        setAttrIfChanged(ln, 'x1', a.toFixed(2));
+        setAttrIfChanged(ln, 'x2', b.toFixed(2));
+      }
       const p = oilAt(ctx, 'P');
       const a = oilAt(ctx, 'A');
       const b = oilAt(ctx, 'B');
       pP.set(p);
       pIn.set(p);
-      fill(pGal, p);
+      fill(gallery, p);
       orA.set(p);
       orB.set(p);
       pA.set(a);
       outA.set(a);
+      fill(grooveA, a);
       pB.set(b);
       outB.set(b);
-      // Between the orifices and the spool: the higher of the two outlets' oil.
+      fill(grooveB, b);
+      // After the orifices: both chambers at the same pressure, that of the more heavily loaded
+      // outlet (the other's excess is what its end land throttles away).
       const hi = ctx && ctx.pressureAt('A') >= ctx.pressureAt('B') ? a : b;
-      fill(c1, hi);
-      fill(c2, hi);
+      for (const el of [c1, c2, endL, endR]) fill(el, hi);
+      setAttrIfChanged(feedL, 'stroke', hi);
+      setAttrIfChanged(feedR, 'stroke', hi);
     },
   };
 }
